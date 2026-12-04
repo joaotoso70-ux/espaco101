@@ -1933,7 +1933,21 @@
         });
         if (res && res.sucesso) {
           if (res.clientes) setClientsList(res.clientes);
-          setToast('Cliente atualizado com sucesso!');
+          if (res.agendamentos) {
+            setAppointments(res.agendamentos);
+          } else {
+            const oldNameNorm = String(oldName || '').trim().toLowerCase();
+            const oldPhoneNorm = String(oldPhone || '').replace(/\D/g, '');
+            setAppointments(prev => prev.map(app => {
+              const appNameNorm = String(app.client || '').trim().toLowerCase();
+              const appPhoneNorm = String(app.phone || '').replace(/\D/g, '');
+              if (appNameNorm === oldNameNorm && (!oldPhoneNorm || !appPhoneNorm || appPhoneNorm === oldPhoneNorm)) {
+                return { ...app, client: newName, phone: newPhone };
+              }
+              return app;
+            }));
+          }
+          setToast('Cliente atualizado em todo o sistema!');
           return true;
         } else {
           setToast('⚠️ ' + (res?.erro || 'Erro ao editar cliente.'));
