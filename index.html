@@ -71,6 +71,7 @@
     const LOCAL_LOGO = "./logo.png";
 
     const DEFAULT_WPP_TEMPLATE = "Olá, {cliente}! Passando para confirmar seu horário no Espaço 101: 💅\n\n✨ Procedimento: {servico}\n📅 Data: {data}\n⏰ Horário: {horario}\n👤 Profissional: {profissional}\n💰 Valor: {valor}\n\nPodemos confirmar sua presença?";
+    const DEFAULT_WPP_BOOKING_TEMPLATE = "Olá, *{cliente}*! Tudo bem?\n\nSeu horário no Espaço 101 foi agendado com sucesso! Confira os detalhes:\n\n📅 *Data:* {data}\n⏰ *Horário:* {horario}\n📌 *Procedimento:* {servico}\n\nCaso precise remarcar ou cancelar, por favor nos avise com antecedência. Até lá!";
 
     function tocarCampainhaNotificacao() {
       try {
@@ -317,7 +318,9 @@
     function OtherPage({ 
       tab, isAdmin, currentUser, users, allUsers, services, appointments, clientsList,
       onSaveClient, onEditClient, onDeleteClient,
-      wppTemplate, onSaveWppTemplateDirect, formatWhatsappMessage,
+      wppTemplate, onSaveWppTemplateDirect,
+      wppBookingTemplate, onSaveWppBookingTemplateDirect,
+      formatWhatsappMessage,
       onOpenUserModal, onEditUser, onOpenServiceModal, onEditService, onSelectAppointment 
     }) {
       const [clientSubTab, setClientSubTab] = useState('agendadas');
@@ -345,11 +348,13 @@
       const [savingEditClient, setSavingEditClient] = useState(false);
 
       const [localWppText, setLocalWppText] = useState(wppTemplate);
+      const [localWppBookingText, setLocalWppBookingText] = useState(wppBookingTemplate);
 
       const [clientFltName, setClientFltName] = useState('');
       const [clientFltDate, setClientFltDate] = useState('');
 
       useEffect(() => { setLocalWppText(wppTemplate); }, [wppTemplate]);
+      useEffect(() => { setLocalWppBookingText(wppBookingTemplate); }, [wppBookingTemplate]);
       useEffect(() => { if (!isAdmin) setSelectedPro(currentUser); }, [isAdmin, currentUser]);
       const effectivePro = isAdmin ? selectedPro : currentUser;
 
@@ -1214,85 +1219,158 @@
       );
 
       // --- ABA 8: MENSAGEM WHATSAPP ---
-      if (tab === 'Mensagem WhatsApp') return (
-        <div className="w-full px-4 py-6 md:px-8">
-          <div className="flex items-center gap-3">
-            <span className="grid w-11 h-11 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
-              <Icon name="whatsapp" size={22} />
-            </span>
-            <div>
-              <p className="text-sm text-stone-500">Configuração de Mensagem</p>
-              <h1 className="font-serif text-3xl font-bold">Mensagem WhatsApp</h1>
+      if (tab === 'Mensagem WhatsApp') {
+        const wppTags = [
+          ['{cliente}', 'Nome da cliente'],
+          ['{servico}', 'Procedimento'],
+          ['{data}', 'Data'],
+          ['{horario}', 'Horário'],
+          ['{profissional}', 'Profissional'],
+          ['{valor}', 'Preço']
+        ];
+        const previewSample = {
+          client: 'Mariana Silva',
+          service: 'Corte & Escova',
+          date: getTodayISO(),
+          time: '14:30',
+          pro: users[0]?.name || 'Carol',
+          price: 120
+        };
+
+        return (
+          <div className="w-full px-4 py-6 md:px-8">
+            <div className="flex items-center gap-3">
+              <span className="grid w-11 h-11 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
+                <Icon name="whatsapp" size={22} />
+              </span>
+              <div>
+                <p className="text-sm text-stone-500">Configuração de Mensagens</p>
+                <h1 className="font-serif text-3xl font-bold">Mensagem WhatsApp</h1>
+              </div>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              {/* Cartão 1: Lembrete (1 dia antes) */}
+              <div className="rounded-3xl border border-stone-200/70 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+                <div className="flex items-center gap-3 pb-3 border-b border-stone-100">
+                  <span className="grid w-9 h-9 shrink-0 place-items-center rounded-xl bg-[#faf0ed] text-[#6f424a]">
+                    <Icon name="calendar" size={18} />
+                  </span>
+                  <div>
+                    <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight">Lembrete (1 dia antes)</h2>
+                    <p className="text-xs text-stone-400">Enviada ao clicar em WhatsApp em um agendamento.</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl bg-stone-100/70 border border-stone-200/60">
+                  {wppTags.map(([tag, label]) => (
+                    <button
+                      key={`lembrete-${tag}`}
+                      type="button"
+                      onClick={() => setLocalWppText(prev => prev + ' ' + tag)}
+                      className="rounded-xl bg-white px-2.5 py-1.5 text-xs font-bold text-[#6f424a] border border-stone-200 shadow-sm hover:bg-rose-50 transition active:scale-95"
+                      title={label}>
+                      + {tag}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-stone-600 block mb-1.5">Texto da mensagem de lembrete:</label>
+                  <textarea
+                    rows={7}
+                    value={localWppText}
+                    onChange={e => setLocalWppText(e.target.value)}
+                    placeholder="Digite o texto da mensagem..."
+                    className="w-full rounded-2xl border border-stone-200 bg-stone-50 p-4 text-sm outline-none leading-relaxed focus:border-[#9d6269] focus:bg-white resize-none"
+                  />
+                </div>
+
+                <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 mb-1.5">Pré-visualização de exemplo:</p>
+                  <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed font-sans">
+                    {formatWhatsappMessage(localWppText, previewSample)}
+                  </p>
+                </div>
+
+                <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
+                  <button 
+                    type="button" 
+                    onClick={() => setLocalWppText(DEFAULT_WPP_TEMPLATE)}
+                    className="rounded-xl border border-stone-200 px-4 py-3 text-xs font-bold text-stone-600 hover:bg-stone-50 transition">
+                    Restaurar Padrão
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={() => onSaveWppTemplateDirect(localWppText)}
+                    className="flex-1 rounded-xl bg-[#6f424a] py-3 text-sm font-bold text-white hover:bg-[#5b363d] transition shadow-sm">
+                    Salvar Mensagem
+                  </button>
+                </div>
+              </div>
+
+              {/* Cartão 2: Novo Agendamento (Na marcação) */}
+              <div className="rounded-3xl border border-stone-200/70 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+                <div className="flex items-center gap-3 pb-3 border-b border-stone-100">
+                  <span className="grid w-9 h-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <Icon name="sparkles" size={18} />
+                  </span>
+                  <div>
+                    <h2 className="font-serif text-lg font-bold text-stone-900 leading-tight">Novo Agendamento (Na marcação)</h2>
+                    <p className="text-xs text-stone-400">Enviada no popup logo após confirmar um novo horário.</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl bg-stone-100/70 border border-stone-200/60">
+                  {wppTags.map(([tag, label]) => (
+                    <button
+                      key={`booking-${tag}`}
+                      type="button"
+                      onClick={() => setLocalWppBookingText(prev => prev + ' ' + tag)}
+                      className="rounded-xl bg-white px-2.5 py-1.5 text-xs font-bold text-[#6f424a] border border-stone-200 shadow-sm hover:bg-rose-50 transition active:scale-95"
+                      title={label}>
+                      + {tag}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-stone-600 block mb-1.5">Texto da mensagem de confirmação:</label>
+                  <textarea
+                    rows={7}
+                    value={localWppBookingText}
+                    onChange={e => setLocalWppBookingText(e.target.value)}
+                    placeholder="Digite o texto da mensagem..."
+                    className="w-full rounded-2xl border border-stone-200 bg-stone-50 p-4 text-sm outline-none leading-relaxed focus:border-[#9d6269] focus:bg-white resize-none"
+                  />
+                </div>
+
+                <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 mb-1.5">Pré-visualização de exemplo:</p>
+                  <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed font-sans">
+                    {formatWhatsappMessage(localWppBookingText, previewSample)}
+                  </p>
+                </div>
+
+                <div className="pt-1 flex flex-col sm:flex-row gap-2.5">
+                  <button 
+                    type="button" 
+                    onClick={() => setLocalWppBookingText(DEFAULT_WPP_BOOKING_TEMPLATE)}
+                    className="rounded-xl border border-stone-200 px-4 py-3 text-xs font-bold text-stone-600 hover:bg-stone-50 transition">
+                    Restaurar Padrão
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={() => onSaveWppBookingTemplateDirect(localWppBookingText)}
+                    className="flex-1 rounded-xl bg-[#6f424a] py-3 text-sm font-bold text-white hover:bg-[#5b363d] transition shadow-sm">
+                    Salvar Mensagem
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-
-          <div className="mt-6 rounded-3xl border border-stone-200/70 bg-white p-6 shadow-sm space-y-4">
-            <p className="text-xs text-stone-500 leading-relaxed">
-              Personalize o texto padrão enviado para as clientes ao clicar no botão do WhatsApp. Toque nas tags abaixo para inseri-las automaticamente:
-            </p>
-
-            <div className="flex flex-wrap gap-2 p-3 rounded-2xl bg-stone-100/70 border border-stone-200/60">
-              {[
-                ['{cliente}', 'Nome da cliente'],
-                ['{servico}', 'Procedimento'],
-                ['{data}', 'Data'],
-                ['{horario}', 'Horário'],
-                ['{profissional}', 'Profissional'],
-                ['{valor}', 'Preço']
-              ].map(([tag, label]) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setLocalWppText(prev => prev + ' ' + tag)}
-                  className="rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-[#6f424a] border border-stone-200 shadow-sm hover:bg-rose-50 transition active:scale-95"
-                  title={label}>
-                  + {tag}
-                </button>
-              ))}
-            </div>
-
-            <div>
-              <label className="text-xs font-bold text-stone-600 block mb-1.5">Texto da mensagem padrão:</label>
-              <textarea
-                rows={7}
-                value={localWppText}
-                onChange={e => setLocalWppText(e.target.value)}
-                placeholder="Digite o texto da mensagem..."
-                className="w-full rounded-2xl border border-stone-200 bg-stone-50 p-4 text-sm outline-none leading-relaxed focus:border-[#9d6269] focus:bg-white resize-none"
-              />
-            </div>
-
-            <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 mb-1.5">Pré-visualização de exemplo:</p>
-              <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed font-sans">
-                {formatWhatsappMessage(localWppText, {
-                  client: 'Mariana Silva',
-                  service: 'Corte & Escova',
-                  date: getTodayISO(),
-                  time: '14:30',
-                  pro: users[0]?.name || 'Carol',
-                  price: 120
-                })}
-              </p>
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-              <button 
-                type="button" 
-                onClick={() => setLocalWppText(DEFAULT_WPP_TEMPLATE)}
-                className="rounded-xl border border-stone-200 px-4 py-3 text-xs font-bold text-stone-600 hover:bg-stone-50 transition">
-                Restaurar Padrão
-              </button>
-              <button 
-                type="button" 
-                onClick={() => onSaveWppTemplateDirect(localWppText)}
-                className="flex-1 rounded-xl bg-[#6f424a] py-3 text-sm font-bold text-white hover:bg-[#5b363d] transition shadow-sm">
-                Salvar Mensagem
-              </button>
-            </div>
-          </div>
-        </div>
-      );
+        );
+      }
 
       // --- ABA 7: FINANCEIRO ---
       const periodoLabel = (() => {
@@ -1545,6 +1623,10 @@
       const [wppTemplate, setWppTemplate] = useState(() => {
         try { return localStorage.getItem('espaco101_wpp_msg_template') || DEFAULT_WPP_TEMPLATE; } catch(e) { return DEFAULT_WPP_TEMPLATE; }
       });
+      const [wppBookingTemplate, setWppBookingTemplate] = useState(() => {
+        try { return localStorage.getItem('espaco101_wpp_booking_template') || DEFAULT_WPP_BOOKING_TEMPLATE; } catch(e) { return DEFAULT_WPP_BOOKING_TEMPLATE; }
+      });
+      const [wppConfirmModal, setWppConfirmModal] = useState(null);
 
       const [modal, setModal] = useState(false);
       const [dateModal, setDateModal] = useState(false);
@@ -1884,9 +1966,10 @@
           .replace(/{valor}/gi, valorFmt);
       };
 
-      const handleSendWhatsapp = (app) => {
+      const handleSendWhatsapp = (app, customTemplate = null) => {
         if (!app) return;
-        const msg = formatWhatsappMessage(wppTemplate, app);
+        const templateToUse = customTemplate !== null ? customTemplate : wppTemplate;
+        const msg = formatWhatsappMessage(templateToUse, app);
         const cleanPhone = String(app.phone || '').replace(/\D/g, '');
         let url = '';
 
@@ -1902,7 +1985,13 @@
       const handleSaveWppTemplateDirect = (newText) => {
         setWppTemplate(newText);
         try { localStorage.setItem('espaco101_wpp_msg_template', newText); } catch(e) {}
-        setToast('Mensagem padrão do WhatsApp salva!');
+        setToast('Mensagem de lembrete salva!');
+      };
+
+      const handleSaveWppBookingTemplateDirect = (newText) => {
+        setWppBookingTemplate(newText);
+        try { localStorage.setItem('espaco101_wpp_booking_template', newText); } catch(e) {}
+        setToast('Mensagem de novo agendamento salva!');
       };
 
       const handleOpenUserModal = (u = null) => {
@@ -2062,6 +2151,7 @@
           } else {
             setAppointments(prev => [...prev, novoItem]);
             setToast('Horário agendado com sucesso!');
+            setWppConfirmModal(novoItem);
           }
           if (res.clientes) setClientsList(res.clientes);
           setEditingAppIndex(null);
@@ -2573,6 +2663,8 @@
                     onDeleteClient={handleDeleteClient}
                     wppTemplate={wppTemplate}
                     onSaveWppTemplateDirect={handleSaveWppTemplateDirect}
+                    wppBookingTemplate={wppBookingTemplate}
+                    onSaveWppBookingTemplateDirect={handleSaveWppBookingTemplateDirect}
                     formatWhatsappMessage={formatWhatsappMessage}
                     onOpenUserModal={handleOpenUserModal} 
                     onEditUser={handleOpenUserModal} 
@@ -2601,6 +2693,61 @@
               </button>
             )}
           </div>
+
+          {wppConfirmModal && (
+            <div onMouseDown={() => setWppConfirmModal(null)} className="fixed inset-0 z-50 grid place-items-end bg-stone-950/40 backdrop-blur-sm sm:place-items-center sm:p-4">
+              <div onMouseDown={e => e.stopPropagation()} className="w-full rounded-t-[2rem] bg-white p-6 sm:max-w-md sm:rounded-[2rem] shadow-2xl border border-stone-100 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid w-11 h-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
+                      <Icon name="whatsapp" size={22} />
+                    </span>
+                    <div>
+                      <h2 className="font-serif text-xl font-bold text-stone-900 leading-tight">Horário agendado!</h2>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        Deseja enviar a confirmação para <b>{wppConfirmModal.client}</b> no WhatsApp?
+                      </p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => setWppConfirmModal(null)} className="grid w-8 h-8 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500">
+                    <Icon name="x" size={16} />
+                  </button>
+                </div>
+
+                <div className="mt-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 mb-1.5">Prévia da mensagem:</p>
+                  <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed font-sans">
+                    {formatWhatsappMessage(wppBookingTemplate, wppConfirmModal)}
+                  </p>
+                </div>
+
+                <p className="mt-3 text-xs text-stone-500">
+                  {wppConfirmModal.phone
+                    ? <>📱 WhatsApp: <b className="text-stone-700">{wppConfirmModal.phone}</b></>
+                    : <span className="italic text-stone-400">Sem telefone cadastrado (abrirá o WhatsApp para escolher o contato)</span>}
+                </p>
+
+                <div className="mt-5 flex flex-col-reverse sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setWppConfirmModal(null)}
+                    className="flex-1 rounded-xl border border-stone-200 py-3 text-xs font-bold text-stone-600 hover:bg-stone-50 transition">
+                    Não, agora não
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSendWhatsapp(wppConfirmModal, wppBookingTemplate);
+                      setWppConfirmModal(null);
+                    }}
+                    className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-xs font-bold text-white shadow-sm transition active:scale-98">
+                    <Icon name="whatsapp" size={16} />
+                    <span>Enviar no WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {blockModal && (
             <div onMouseDown={() => setBlockModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 backdrop-blur-sm p-4 w-full">
