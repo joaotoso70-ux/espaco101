@@ -1627,6 +1627,7 @@
         try { return localStorage.getItem('espaco101_wpp_booking_template') || DEFAULT_WPP_BOOKING_TEMPLATE; } catch(e) { return DEFAULT_WPP_BOOKING_TEMPLATE; }
       });
       const [wppConfirmModal, setWppConfirmModal] = useState(null);
+      const [wppChooseModal, setWppChooseModal] = useState(null);
 
       const [modal, setModal] = useState(false);
       const [dateModal, setDateModal] = useState(false);
@@ -2749,6 +2750,64 @@
             </div>
           )}
 
+          {wppChooseModal && (
+            <div onMouseDown={() => setWppChooseModal(null)} className="fixed inset-0 z-[60] grid place-items-end bg-stone-950/45 backdrop-blur-sm sm:place-items-center sm:p-4">
+              <div onMouseDown={e => e.stopPropagation()} className="w-full rounded-t-[2rem] bg-white p-6 sm:max-w-md sm:rounded-[2rem] shadow-2xl border border-stone-100 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-700">
+                        <Icon name="whatsapp" size={22} />
+                      </span>
+                      <h2 className="font-serif text-2xl font-bold text-stone-900 leading-tight">Escolher mensagem</h2>
+                    </div>
+                    <p className="text-xs text-stone-500 mt-1">
+                      Para <b className="text-stone-700">{wppChooseModal.client}</b>
+                      {wppChooseModal.phone ? ` · ${wppChooseModal.phone}` : ''}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => setWppChooseModal(null)} className="grid w-9 h-9 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500">
+                    <Icon name="x" size={16} />
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-3.5">
+                  <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-4 space-y-3">
+                    <p className="text-sm font-bold text-stone-900">📅 Lembrete (1 dia antes)</p>
+                    <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed font-sans">
+                      {formatWhatsappMessage(wppTemplate, wppChooseModal)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSendWhatsapp(wppChooseModal, wppTemplate);
+                        setWppChooseModal(null);
+                      }}
+                      className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 text-sm font-bold text-white shadow-sm transition active:scale-98">
+                      Enviar Lembrete
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-4 space-y-3">
+                    <p className="text-sm font-bold text-stone-900">✨ Novo Agendamento (Na marcação)</p>
+                    <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed font-sans">
+                      {formatWhatsappMessage(wppBookingTemplate, wppChooseModal)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSendWhatsapp(wppChooseModal, wppBookingTemplate);
+                        setWppChooseModal(null);
+                      }}
+                      className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 text-sm font-bold text-white shadow-sm transition active:scale-98">
+                      Enviar Confirmação
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {blockModal && (
             <div onMouseDown={() => setBlockModal(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 backdrop-blur-sm p-4 w-full">
               <div onMouseDown={e => e.stopPropagation()} className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-stone-100">
@@ -3065,7 +3124,7 @@
                   <div className="flex gap-2 items-center">
                     <button 
                       type="button" 
-                      onClick={() => handleSendWhatsapp(appointments[detail])} 
+                      onClick={() => setWppChooseModal(appointments[detail])} 
                       className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-sm font-bold text-white transition shadow-sm active:scale-98">
                       <Icon name="whatsapp" size={18} />
                       <span>Enviar WhatsApp</span>
