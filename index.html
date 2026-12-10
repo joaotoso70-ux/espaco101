@@ -1246,6 +1246,7 @@
       const [time, setTime] = useState('09:00');
       const [client, setClient] = useState('');
       const [clientPhone, setClientPhone] = useState('');
+      const [notes, setNotes] = useState('');
       const [showClientSuggestions, setShowClientSuggestions] = useState(false);
       const [service, setService] = useState('');
       const [professional, setProfessional] = useState('Carol');
@@ -1498,6 +1499,7 @@
       const handleOpenEditAppointment = (index) => {
         const item = appointments[index]; if (!item) return;
         setEditingAppIndex(index); setAppDate(item.date); setTime(formatTime(item.time)); setClient(item.client || ''); setClientPhone(item.phone || '');
+        setNotes(item.notes || '');
         setService(item.service || (services[0] ? services[0].name : '')); setProfessional(item.pro || (teamUsers[0]?.name || 'Carol'));
         setShowClientSuggestions(false); setDetail(null); setModal(true);
       };
@@ -1532,7 +1534,7 @@
 
         setIsSaving(true);
         const antigoItem = isEditing ? appointments[editingAppIndex] : null;
-        const novoItem = { date: appDate, time: cleanStart, end: cleanEnd, client: client.trim() || 'Cliente sem nome', phone: clientPhone.trim(), service: actualService, pro: professional, price: precoServico, status: antigoItem ? antigoItem.status : 'agendado' };
+        const novoItem = { date: appDate, time: cleanStart, end: cleanEnd, client: client.trim() || 'Cliente sem nome', phone: clientPhone.trim(), notes: notes.trim(), service: actualService, pro: professional, price: precoServico, status: antigoItem ? antigoItem.status : 'agendado' };
         const res = isEditing ? await callAPI('editarAgendamento', { antigo: antigoItem, novo: novoItem }) : await callAPI('salvarAgendamento', { dados: novoItem });
         setIsSaving(false);
 
@@ -1540,7 +1542,7 @@
           if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? novoItem : it)); setToast('Agendamento atualizado com sucesso!'); }
           else { setAppointments(prev => [...prev, novoItem]); setToast('Horário agendado com sucesso!'); setWppConfirmModal(novoItem); }
           if (res.clientes) setClientsList(res.clientes);
-          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setShowClientSuggestions(false);
+          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setShowClientSuggestions(false);
         } else setToast('⚠️ ' + (res?.erro || 'Erro ao gravar na planilha.'));
       };
 
@@ -1744,6 +1746,11 @@
                                 <p className="text-sm font-bold text-stone-800 leading-snug">{item.client}</p>
                                 <p className="text-xs text-stone-500 leading-snug">{item.service}{agendaProfessional === 'Todos' ? ` · ${item.pro}` : ''}</p>
                                 <p className="text-[11px] font-semibold text-[#6f424a]">{formatCurrency(item.price)}</p>
+                                {item.notes && (
+                                  <div className="mt-1.5 rounded-xl bg-[#faf5f2] border border-[#e8dcd5] px-2.5 py-1.5 text-[11px] text-stone-600 leading-snug">
+                                    📝 {item.notes}
+                                  </div>
+                                )}
                               </div>
                               <span className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1 text-[10px] uppercase font-bold px-2.5 py-1 rounded-full ${item.status === 'confirmado' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>{item.status === 'confirmado' ? '✓ Confirmado' : '⌛ Agendado'}</span>
                             </div>
@@ -1776,7 +1783,7 @@
             </main>
 
             {(tab === 'Início' || tab === 'Agenda' || tab === 'Clientes') && (
-              <button type="button" onClick={() => { setEditingAppIndex(null); setClient(''); setClientPhone(''); setShowClientSuggestions(false); if (appDate < getTodayISO()) setAppDate(getTodayISO()); setModal(true); }} aria-label="Novo horário" className="fixed bottom-20 right-8 lg:bottom-12 lg:right-14 z-30 grid w-14 h-14 place-items-center rounded-full bg-[#6f424a] text-white shadow-2xl border border-white/20 active:scale-95 hover:bg-[#5b363d] transition-all"><Icon name="plus" size={24} /></button>
+              <button type="button" onClick={() => { setEditingAppIndex(null); setClient(''); setClientPhone(''); setNotes(''); setShowClientSuggestions(false); if (appDate < getTodayISO()) setAppDate(getTodayISO()); setModal(true); }} aria-label="Novo horário" className="fixed bottom-20 right-8 lg:bottom-12 lg:right-14 z-30 grid w-14 h-14 place-items-center rounded-full bg-[#6f424a] text-white shadow-2xl border border-white/20 active:scale-95 hover:bg-[#5b363d] transition-all"><Icon name="plus" size={24} /></button>
             )}
           </div>
 
@@ -1941,6 +1948,16 @@
                     <label><span className="text-xs font-bold text-stone-600">Início</span><input type="time" value={time} onChange={e => setTime(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none bg-white" /></label>
                   </div>
                   <label className="block"><span className="text-xs font-bold text-stone-600">Profissional</span><select value={professional} onChange={e => setProfessional(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none">{teamUsers.map(u => <option key={u.name} value={u.name}>{u.name} ({u.role})</option>)}</select></label>
+                  <label className="block">
+                    <span className="text-xs font-bold text-stone-600">Observações (opcional)</span>
+                    <textarea
+                      rows={3}
+                      value={notes}
+                      onChange={e => setNotes(e.target.value)}
+                      placeholder="Ex: Sensibilidade, preferência de cor, alergia..."
+                      className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-[#9d6269] focus:bg-white resize-none"
+                    />
+                  </label>
                 </div>
                 <button type="button" onClick={addAppointment} disabled={isSaving} className={`mt-6 w-full rounded-xl py-3.5 text-sm font-bold text-white transition ${isSaving ? 'bg-stone-400 cursor-not-allowed' : 'bg-[#6f424a] hover:bg-[#5b363d]'}`}>{isSaving ? 'Salvando...' : (editingAppIndex !== null ? 'Salvar Alterações' : 'Confirmar Agendamento')}</button>
               </div>
@@ -1964,6 +1981,12 @@
                   <p className="text-xs text-stone-500">📅 Data: {appointments[detail].date.split('-').reverse().join('/')} às {formatTime(appointments[detail].time)}–{formatTime(appointments[detail].end)}</p>
                   <p className="text-xs text-stone-400">💅 Profissional: {appointments[detail].pro}</p>
                   {appointments[detail].phone ? <p className="text-xs text-stone-600 font-semibold pt-1">📱 {appointments[detail].phone}</p> : <p className="text-[11px] text-stone-400 italic pt-1">Sem telefone cadastrado</p>}
+                  {appointments[detail].notes && (
+                    <div className="mt-2 pt-2 border-t border-stone-200/70">
+                      <p className="text-[11px] font-bold text-[#6f424a]">📝 Observações:</p>
+                      <p className="text-xs text-stone-700 mt-0.5 whitespace-pre-line">{appointments[detail].notes}</p>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <div className="flex gap-2 items-center">
