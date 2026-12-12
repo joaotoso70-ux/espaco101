@@ -704,8 +704,8 @@
         );
       }
 
-      // --- ABA 3: CADASTRO DE CLIENTES ---
-      if (tab === 'Cadastro de Clientes') return (
+      // --- ABA 3: CADASTRO DE CLIENTES (APENAS ADMIN) ---
+      if (tab === 'Cadastro de Clientes' && isAdmin) return (
         <div className="w-full px-4 py-6 md:px-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div><p className="text-sm text-stone-500">Base de Contatos</p><h1 className="mt-1 font-serif text-3xl font-bold">Cadastro de Clientes</h1></div>
@@ -765,8 +765,8 @@
         </div>
       );
 
-      // --- ABA 4: CLIENTES ---
-      if (tab === 'Clientes') {
+      // --- ABA 4: CLIENTES (APENAS ADMIN) ---
+      if (tab === 'Clientes' && isAdmin) {
         const activeSubPro = clientSubTab === 'agendadas' ? selectedClientPro : clientSubTab === 'atendidos' ? selectedHistPro : selectedCancelPro;
         const setActiveSubPro = (val) => {
           if (clientSubTab === 'agendadas') setSelectedClientPro(val);
@@ -920,8 +920,8 @@
         </div>
       );
 
-      // --- ABA 8: MENSAGEM WHATSAPP ---
-      if (tab === 'Mensagem WhatsApp') {
+      // --- ABA 8: MENSAGEM WHATSAPP (APENAS ADMIN) ---
+      if (tab === 'Mensagem WhatsApp' && isAdmin) {
         const wppTags = [['{cliente}', 'Nome da cliente'], ['{servico}', 'Procedimento'], ['{data}', 'Data'], ['{horario}', 'Horário'], ['{profissional}', 'Profissional'], ['{valor}', 'Preço']];
         const previewSample = { client: 'Mariana Silva', service: 'Corte & Escova', date: getTodayISO(), time: '14:30', pro: users[0]?.name || 'Carol', price: 120 };
 
@@ -1326,6 +1326,12 @@
       const activeUserObj = users.find(u => u.name === currentUser) || users[0] || { name: 'Carol', role: 'Administradora', isAdmin: true };
       const isAdmin = !!(activeUserObj?.isAdmin || activeUserObj?.isDev || String(activeUserObj?.role || '').toLowerCase() === 'desenvolvedor' || String(activeUserObj?.role || '').toLowerCase() === 'dev');
 
+      useEffect(() => {
+        if (!isAdmin && (tab === 'Cadastro de Clientes' || tab === 'Clientes' || tab === 'Mensagem WhatsApp')) {
+          setTab('Início');
+        }
+      }, [isAdmin, tab]);
+
       const dayBlocks = useMemo(() => blockedDays.filter(b => b.date === appDate && (agendaProfessional === 'Todos' || String(b.pro).trim().toLowerCase() === String(agendaProfessional).trim().toLowerCase())), [blockedDays, appDate, agendaProfessional]);
       const hasFullDayBlock = useMemo(() => agendaProfessional !== 'Todos' && dayBlocks.some(b => b.fullDay), [dayBlocks, agendaProfessional]);
       const canManageBlock = useMemo(() => agendaProfessional !== 'Todos' && (isAdmin || String(currentUser).trim().toLowerCase() === String(agendaProfessional).trim().toLowerCase()), [isAdmin, currentUser, agendaProfessional]);
@@ -1455,7 +1461,7 @@
       };
 
       const handleSendWhatsapp = (app, customTemplate = null) => {
-        if (!app) return;
+        if (!app || !isAdmin) return;
         const msg = formatWhatsappMessage(customTemplate !== null ? customTemplate : wppTemplate, app);
         const cleanPhone = String(app.phone || '').replace(/\D/g, '');
         const url = cleanPhone.length >= 10 ? `https://api.whatsapp.com/send?phone=${cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`}&text=${encodeURIComponent(msg)}` : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
@@ -1534,13 +1540,14 @@
 
         setIsSaving(true);
         const antigoItem = isEditing ? appointments[editingAppIndex] : null;
-        const novoItem = { date: appDate, time: cleanStart, end: cleanEnd, client: client.trim() || 'Cliente sem nome', phone: clientPhone.trim(), notes: notes.trim(), service: actualService, pro: professional, price: precoServico, status: antigoItem ? antigoItem.status : 'agendado' };
+        const phoneToSend = isAdmin ? clientPhone.trim() : (antigoItem ? (antigoItem.phone || '') : clientPhone.trim());
+        const novoItem = { date: appDate, time: cleanStart, end: cleanEnd, client: client.trim() || 'Cliente sem nome', phone: phoneToSend, notes: notes.trim(), service: actualService, pro: professional, price: precoServico, status: antigoItem ? antigoItem.status : 'agendado' };
         const res = isEditing ? await callAPI('editarAgendamento', { antigo: antigoItem, novo: novoItem }) : await callAPI('salvarAgendamento', { dados: novoItem });
         setIsSaving(false);
 
         if (res && res.sucesso) {
           if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? novoItem : it)); setToast('Agendamento atualizado com sucesso!'); }
-          else { setAppointments(prev => [...prev, novoItem]); setToast('Horário agendado com sucesso!'); setWppConfirmModal(novoItem); }
+          else { setAppointments(prev => [...prev, novoItem]); setToast('Horário agendado com sucesso!'); if (isAdmin) setWppConfirmModal(novoItem); }
           if (res.clientes) setClientsList(res.clientes);
           setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setShowClientSuggestions(false);
         } else setToast('⚠️ ' + (res?.erro || 'Erro ao gravar na planilha.'));
@@ -1579,7 +1586,9 @@
       const weekDays = useMemo(() => getWeekDays(appDate), [appDate]);
       const professionalAppointments = appointments.map((item, index) => ({ item, index })).filter(({ item }) => item.status !== 'cancelado' && (agendaProfessional === 'Todos' || item.pro === agendaProfessional) && item.date === appDate).sort((a, b) => timeToMinutes(a.item.time) - timeToMinutes(b.item.time));
 
-      const menuItems = [['Início', 'home'], ['Agenda', 'calendar'], ['Cadastro de Clientes', 'userPlus'], ['Clientes', 'users'], ['Financeiro', 'wallet'], ['Mensagem WhatsApp', 'whatsapp'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']];
+      const menuItems = isAdmin
+        ? [['Início', 'home'], ['Agenda', 'calendar'], ['Cadastro de Clientes', 'userPlus'], ['Clientes', 'users'], ['Financeiro', 'wallet'], ['Mensagem WhatsApp', 'whatsapp'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']]
+        : [['Início', 'home'], ['Agenda', 'calendar'], ['Financeiro', 'wallet'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']];
 
       if (!loggedIn) {
         return (
@@ -1782,12 +1791,12 @@
               </div>
             </main>
 
-            {(tab === 'Início' || tab === 'Agenda' || tab === 'Clientes') && (
+            {(tab === 'Início' || tab === 'Agenda' || (tab === 'Clientes' && isAdmin)) && (
               <button type="button" onClick={() => { setEditingAppIndex(null); setClient(''); setClientPhone(''); setNotes(''); setShowClientSuggestions(false); if (appDate < getTodayISO()) setAppDate(getTodayISO()); setModal(true); }} aria-label="Novo horário" className="fixed bottom-20 right-8 lg:bottom-12 lg:right-14 z-30 grid w-14 h-14 place-items-center rounded-full bg-[#6f424a] text-white shadow-2xl border border-white/20 active:scale-95 hover:bg-[#5b363d] transition-all"><Icon name="plus" size={24} /></button>
             )}
           </div>
 
-          {wppConfirmModal && (
+          {isAdmin && wppConfirmModal && (
             <div onMouseDown={() => setWppConfirmModal(null)} className="fixed inset-0 z-50 grid place-items-end bg-stone-950/40 backdrop-blur-sm sm:place-items-center sm:p-4">
               <div onMouseDown={e => e.stopPropagation()} className="w-full rounded-t-[2rem] bg-white p-6 sm:max-w-md sm:rounded-[2rem] shadow-2xl border border-stone-100 max-h-[90vh] overflow-y-auto">
                 <div className="flex items-start justify-between gap-3">
@@ -1807,7 +1816,7 @@
             </div>
           )}
 
-          {wppChooseModal && (
+          {isAdmin && wppChooseModal && (
             <div onMouseDown={() => setWppChooseModal(null)} className="fixed inset-0 z-[60] grid place-items-end bg-stone-950/45 backdrop-blur-sm sm:place-items-center sm:p-4">
               <div onMouseDown={e => e.stopPropagation()} className="w-full rounded-t-[2rem] bg-white p-6 sm:max-w-md sm:rounded-[2rem] shadow-2xl border border-stone-100 max-h-[90vh] overflow-y-auto">
                 <div className="flex items-start justify-between gap-3">
@@ -1926,21 +1935,24 @@
                   <button type="button" onClick={() => { setModal(false); setEditingAppIndex(null); }} className="grid w-9 h-9 place-items-center rounded-full bg-stone-100"><Icon name="x" size={17}/></button>
                 </div>
                 <div className="mt-5 space-y-4 font-sans">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-3`}>
                     <div className="relative">
                       <span className="text-xs font-bold text-stone-600 block">Cliente</span>
                       <input value={client} onFocus={() => setShowClientSuggestions(true)} onChange={e => { setClient(e.target.value); setShowClientSuggestions(true); }} placeholder="Digite o nome..." autoComplete="off" className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none focus:border-[#9d6269] focus:bg-white" />
                       {showClientSuggestions && clientSuggestions.length > 0 && (
                         <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-44 overflow-y-auto rounded-2xl border border-stone-200 bg-white shadow-xl divide-y divide-stone-100">
                           {clientSuggestions.map((c, idx) => (
-                            <button key={`${c.name}-${idx}`} type="button" onClick={() => { setClient(c.name); if (c.phone) setClientPhone(c.phone); setShowClientSuggestions(false); }} className="flex w-full items-center justify-between px-3.5 py-2.5 text-left hover:bg-[#fcf8f6] transition">
-                              <span className="text-xs font-bold text-stone-800 truncate">{c.name}</span><span className="text-[11px] text-stone-400 ml-2 shrink-0">{c.phone || ''}</span>
+                            <button key={`${c.name}-${idx}`} type="button" onClick={() => { setClient(c.name); if (isAdmin && c.phone) setClientPhone(c.phone); setShowClientSuggestions(false); }} className="flex w-full items-center justify-between px-3.5 py-2.5 text-left hover:bg-[#fcf8f6] transition">
+                              <span className="text-xs font-bold text-stone-800 truncate">{c.name}</span>
+                              {isAdmin && <span className="text-[11px] text-stone-400 ml-2 shrink-0">{c.phone || ''}</span>}
                             </button>
                           ))}
                         </div>
                       )}
                     </div>
-                    <label className="block"><span className="text-xs font-bold text-stone-600">WhatsApp (opcional)</span><input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(51) 99999-9999" className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none" /></label>
+                    {isAdmin && (
+                      <label className="block"><span className="text-xs font-bold text-stone-600">WhatsApp (opcional)</span><input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(51) 99999-9999" className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none" /></label>
+                    )}
                   </div>
                   <label className="block"><span className="text-xs font-bold text-stone-600">Serviço</span><select value={service} onChange={e => setService(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none">{services.map(s => <option key={s.name} value={s.name}>{s.name} ({formatCurrency(s.price)})</option>)}</select></label>
                   <div className="grid grid-cols-2 gap-3">
@@ -1980,7 +1992,7 @@
                   <p className="text-sm font-bold text-stone-800">{appointments[detail].service} · {formatCurrency(appointments[detail].price)}</p>
                   <p className="text-xs text-stone-500">📅 Data: {appointments[detail].date.split('-').reverse().join('/')} às {formatTime(appointments[detail].time)}–{formatTime(appointments[detail].end)}</p>
                   <p className="text-xs text-stone-400">💅 Profissional: {appointments[detail].pro}</p>
-                  {appointments[detail].phone ? <p className="text-xs text-stone-600 font-semibold pt-1">📱 {appointments[detail].phone}</p> : <p className="text-[11px] text-stone-400 italic pt-1">Sem telefone cadastrado</p>}
+                  {isAdmin && (appointments[detail].phone ? <p className="text-xs text-stone-600 font-semibold pt-1">📱 {appointments[detail].phone}</p> : <p className="text-[11px] text-stone-400 italic pt-1">Sem telefone cadastrado</p>)}
                   {appointments[detail].notes && (
                     <div className="mt-2 pt-2 border-t border-stone-200/70">
                       <p className="text-[11px] font-bold text-[#6f424a]">📝 Observações:</p>
@@ -1989,10 +2001,12 @@
                   )}
                 </div>
                 <div className="space-y-2">
-                  <div className="flex gap-2 items-center">
-                    <button type="button" onClick={() => setWppChooseModal(appointments[detail])} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-sm font-bold text-white transition shadow-sm active:scale-98"><Icon name="whatsapp" size={18} /><span>Enviar WhatsApp</span></button>
-                    <button type="button" onClick={() => { setDetail(null); setTab('Mensagem WhatsApp'); }} title="Editar mensagem padrão" className="grid w-11 h-11 shrink-0 place-items-center rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-600 transition shadow-sm"><Icon name="settings" size={17} /></button>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex gap-2 items-center">
+                      <button type="button" onClick={() => setWppChooseModal(appointments[detail])} className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-sm font-bold text-white transition shadow-sm active:scale-98"><Icon name="whatsapp" size={18} /><span>Enviar WhatsApp</span></button>
+                      <button type="button" onClick={() => { setDetail(null); setTab('Mensagem WhatsApp'); }} title="Editar mensagem padrão" className="grid w-11 h-11 shrink-0 place-items-center rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-600 transition shadow-sm"><Icon name="settings" size={17} /></button>
+                    </div>
+                  )}
                   <button type="button" onClick={() => toggleAppointmentStatus(detail)} className={`w-full rounded-xl py-3 text-sm font-bold flex items-center justify-center gap-2 transition ${appointments[detail].status === 'confirmado' ? 'bg-amber-500 text-white hover:bg-amber-600' : 'bg-stone-800 text-white hover:bg-stone-900'}`}>
                     {appointments[detail].status === 'confirmado' ? '↩ Reverter para Agendado' : appointments[detail].status === 'cancelado' ? '↩ Reativar para Agendado' : '✓ Confirmar Atendimento'}
                   </button>
