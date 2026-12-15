@@ -1935,7 +1935,7 @@
                   <button type="button" onClick={() => { setModal(false); setEditingAppIndex(null); }} className="grid w-9 h-9 place-items-center rounded-full bg-stone-100"><Icon name="x" size={17}/></button>
                 </div>
                 <div className="mt-5 space-y-4 font-sans">
-                  <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-3`}>
+                  <div className={`grid grid-cols-1 ${(isAdmin || editingAppIndex === null) ? 'sm:grid-cols-2' : ''} gap-3`}>
                     <div className="relative">
                       <span className="text-xs font-bold text-stone-600 block">Cliente</span>
                       <input value={client} onFocus={() => setShowClientSuggestions(true)} onChange={e => { setClient(e.target.value); setShowClientSuggestions(true); }} placeholder="Digite o nome..." autoComplete="off" className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none focus:border-[#9d6269] focus:bg-white" />
@@ -1950,7 +1950,7 @@
                         </div>
                       )}
                     </div>
-                    {isAdmin && (
+                    {(isAdmin || editingAppIndex === null) && (
                       <label className="block"><span className="text-xs font-bold text-stone-600">WhatsApp (opcional)</span><input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(51) 99999-9999" className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none" /></label>
                     )}
                   </div>
