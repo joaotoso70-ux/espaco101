@@ -242,7 +242,22 @@
     }
 
     const timeToMinutes = (tStr) => { if (!tStr) return 0; const [h, m] = formatTime(tStr).split(':').map(Number); return h * 60 + m; };
-    const parseMinutes = (timeStr) => { const num = parseInt(timeStr, 10); return isNaN(num) ? 60 : num; };
+    const parseMinutes = (timeStr) => {
+      if (!timeStr) return 60;
+      const s = String(timeStr).trim().toLowerCase().replace(',', '.');
+      const colonMatch = s.match(/^(\d+)\s*:\s*(\d+)$/);
+      if (colonMatch) return parseInt(colonMatch[1], 10) * 60 + parseInt(colonMatch[2], 10);
+      const hmMatch = s.match(/(\d+(?:\.\d+)?)\s*(?:horas|hora|hrs|hr|h)\s*(?:e\s*)?(\d+)?/);
+      if (hmMatch) {
+        const horas = parseFloat(hmMatch[1]) || 0;
+        const mins = hmMatch[2] ? parseInt(hmMatch[2], 10) : 0;
+        const total = Math.round(horas * 60) + mins;
+        return total > 0 ? total : 60;
+      }
+      const num = parseInt(s, 10);
+      return isNaN(num) || num <= 0 ? 60 : num;
+    };
+    const formatDurationMinutes = (timeStr) => `${parseMinutes(timeStr)} min`;
     const addMinutesToTime = (timeStr, minutes) => {
       const [h, m] = formatTime(timeStr).split(':').map(Number);
       const total = h * 60 + m + minutes;
@@ -699,7 +714,7 @@
 
                     {summaryPopup === 'servicos' && (services.length > 0 ? services.map((s, idx) => (
                       <div key={idx} className="py-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0"><p className="text-sm font-bold text-stone-800 truncate">{s.name}</p><p className="text-xs text-stone-400">Duração: {s.time}</p></div>
+                        <div className="min-w-0"><p className="text-sm font-bold text-stone-800 truncate">{s.name}</p><p className="text-xs text-stone-400">Duração: {formatDurationMinutes(s.time)}</p></div>
                         <span className="text-sm font-bold text-[#6f424a] shrink-0">{formatCurrency(s.price)}</span>
                       </div>
                     )) : <p className="py-8 text-center text-xs text-stone-400">Nenhum serviço cadastrado.</p>)}
@@ -997,7 +1012,7 @@
               <div key={item.name} onClick={() => isAdmin && onEditService(item)} className={`flex items-center justify-between rounded-3xl border border-stone-200/70 bg-white p-5 transition ${isAdmin ? 'hover:border-[#be7d85] cursor-pointer' : ''}`}>
                 <div className="flex items-center gap-4">
                   <span className="grid w-12 h-12 place-items-center rounded-2xl bg-rose-100 text-rose-700"><Icon name="sparkles" size={20}/></span>
-                  <div><h3 className="font-serif text-lg font-bold">{item.name}</h3><p className="mt-0.5 text-xs text-stone-400">{item.time}</p></div>
+                  <div><h3 className="font-serif text-lg font-bold">{item.name}</h3><p className="mt-0.5 text-xs text-stone-400">{formatDurationMinutes(item.time)}</p></div>
                 </div>
                 <div className="text-right">
                   <span className="text-base font-bold text-stone-800">{formatCurrency(item.price)}</span>
@@ -1801,6 +1816,7 @@
       const [showClientSuggestions, setShowClientSuggestions] = useState(false);
       const [service, setService] = useState('');
       const [selectedServices, setSelectedServices] = useState([]);
+      const [serviceSearch, setServiceSearch] = useState('');
       const [professional, setProfessional] = useState('Carol');
       const [agendaProfessional, setAgendaProfessional] = useState('Todos');
 
@@ -1810,7 +1826,7 @@
       const [colabIsAdmin, setColabIsAdmin] = useState(false);
 
       const [servName, setServName] = useState('');
-      const [servTime, setServTime] = useState('60 min');
+      const [servTime, setServTime] = useState('60');
       const [servPrice, setServPrice] = useState('100');
 
       const teamUsers = useMemo(() => users.filter(u => !u.isDev && String(u.role).toLowerCase() !== 'desenvolvedor'), [users]);
@@ -2040,10 +2056,11 @@
         setUsers(users.filter(u => u.name !== editingUser.name)); setUserModal(false); setToast('Profissional removida!');
       };
 
-      const handleOpenServiceModal = (s = null) => { setEditingService(s); setServName(s ? s.name : ''); setServTime(s ? s.time : '60 min'); setServPrice(s ? String(s.price) : ''); setServiceModal(true); };
+      const handleOpenServiceModal = (s = null) => { setEditingService(s); setServName(s ? s.name : ''); setServTime(s ? String(parseMinutes(s.time)) : '60'); setServPrice(s ? String(s.price) : ''); setServiceModal(true); };
       const handleSaveService = async () => {
         if (!servName.trim() || !servPrice) return setToast('Preencha nome e preço.');
-        const novo = { name: servName.trim(), time: servTime.trim() || '45 min', price: Number(servPrice) || 0 };
+        const minsVal = Math.max(1, parseInt(String(servTime || '').replace(/\D/g, ''), 10) || 60);
+        const novo = { name: servName.trim(), time: `${minsVal} min`, price: Number(servPrice) || 0 };
         await callAPI('salvarServico', { novo, nomeAntigo: editingService ? editingService.name : null });
         setServices(editingService ? services.map(s => s.name === editingService.name ? novo : s) : [...services, novo]);
         setServiceModal(false); setToast('Serviço salvo com sucesso!');
@@ -2062,7 +2079,7 @@
         const parsedServs = String(item.service || '').split(' + ').map(s => s.trim()).filter(Boolean);
         setSelectedServices(parsedServs.length > 0 ? parsedServs : (services[0] ? [services[0].name] : []));
         setService(item.service || (services[0] ? services[0].name : '')); setProfessional(item.pro || (teamUsers[0]?.name || 'Carol'));
-        setShowClientSuggestions(false); setDetail(null); setModal(true);
+        setServiceSearch(''); setShowClientSuggestions(false); setDetail(null); setModal(true);
       };
 
       const addAppointment = async () => {
@@ -2112,7 +2129,7 @@
           if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? novoItem : it)); setToast('Agendamento atualizado com sucesso!'); }
           else { setAppointments(prev => [...prev, novoItem]); setToast('Horário agendado com sucesso!'); if (isAdmin) setWppConfirmModal(novoItem); }
           if (res.clientes) setClientsList(res.clientes);
-          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices(services[0] ? [services[0].name] : []); setShowClientSuggestions(false);
+          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices(services[0] ? [services[0].name] : []); setServiceSearch(''); setShowClientSuggestions(false);
         } else setToast('⚠️ ' + (res?.erro || 'Erro ao gravar na planilha.'));
       };
 
@@ -2486,7 +2503,22 @@
                 <div className="mt-4 space-y-3">
                   <div><label className="text-xs font-bold text-stone-600 block mb-1">Nome do Procedimento</label><input type="text" value={servName} onChange={e => setServName(e.target.value)} placeholder="Ex: Manicure, Mechas..." className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none bg-stone-50"/></div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div><label className="text-xs font-bold text-stone-600 block mb-1">Duração</label><input type="text" value={servTime} onChange={e => setServTime(e.target.value)} placeholder="60 min" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none bg-stone-50"/></div>
+                    <div>
+                      <label className="text-xs font-bold text-stone-600 block mb-1">Duração (minutos)</label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          step="1"
+                          value={servTime}
+                          onChange={e => setServTime(e.target.value.replace(/\D/g, ''))}
+                          placeholder="60"
+                          className="w-full rounded-xl border border-stone-200 pl-3 pr-11 py-2 text-sm font-bold outline-none bg-stone-50 focus:bg-white focus:border-[#9d6269]"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-2 text-xs font-bold text-stone-400">min</span>
+                      </div>
+                    </div>
                     <div><label className="text-xs font-bold text-stone-600 block mb-1">Preço (R$)</label><input type="number" step="0.01" value={servPrice} onChange={e => setServPrice(e.target.value)} placeholder="100.00" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none bg-stone-50"/></div>
                   </div>
                 </div>
@@ -2566,8 +2598,15 @@
                       <span className="text-xs font-bold text-stone-600">Serviços (pode marcar mais de um)</span>
                       <span className="text-[11px] font-bold text-[#6f424a]">{selectedServices.length} selecionado(s)</span>
                     </div>
+                    <input
+                      type="text"
+                      value={serviceSearch}
+                      onChange={e => setServiceSearch(e.target.value)}
+                      placeholder="🔍 Pesquisar procedimento..."
+                      className="mb-1.5 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#9d6269]"
+                    />
                     <div className="max-h-40 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-1.5 space-y-1">
-                      {services.map(s => {
+                      {services.filter(s => !serviceSearch.trim() || String(s.name || '').toLowerCase().includes(serviceSearch.trim().toLowerCase())).map(s => {
                         const checked = selectedServices.includes(s.name);
                         return (
                           <button
@@ -2580,7 +2619,7 @@
                               <span className={`grid w-4 h-4 shrink-0 place-items-center rounded border text-[10px] ${checked ? 'bg-[#6f424a] border-[#6f424a] text-white' : 'border-stone-300 bg-white'}`}>{checked ? '✓' : ''}</span>
                               <span className="truncate">{s.name}</span>
                             </div>
-                            <span className="shrink-0 text-[11px] font-semibold opacity-80">{formatCurrency(s.price)} · {s.time}</span>
+                            <span className="shrink-0 text-[11px] font-semibold opacity-80">{formatCurrency(s.price)} · {formatDurationMinutes(s.time)}</span>
                           </button>
                         );
                       })}
