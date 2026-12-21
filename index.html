@@ -38,6 +38,7 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -1034,39 +1035,134 @@
           return 'bg-purple-50 text-purple-700 border-purple-200';
         };
 
-        const openPrintableReceipts = (titulo, blocos) => {
-          const w = window.open('', '_blank', 'width=820,height=900');
-          if (!w) return alert('Permita pop-ups para gerar o PDF das comandas.');
-          const htmlDoc = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><title>${titulo}</title>
-            <style>
-              body { font-family: Arial, sans-serif; background: #fff; color: #222; margin: 0; padding: 24px; }
-              .header { text-align: center; border-bottom: 2px solid #6f424a; padding-bottom: 12px; margin-bottom: 18px; }
-              .header h1 { margin: 0; font-size: 20px; color: #6f424a; letter-spacing: 1px; }
-              .header p { margin: 4px 0 0; font-size: 12px; color: #666; }
-              .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
-              .card { border: 1px dashed #b9a6a0; border-radius: 12px; padding: 14px; page-break-inside: avoid; }
-              .card-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 8px; margin-bottom: 8px; }
-              .client { font-weight: bold; font-size: 14px; color: #111; }
-              .badge { font-size: 10px; font-weight: bold; padding: 3px 8px; border-radius: 99px; background: #faf0ed; color: #6f424a; }
-              .row { display: flex; justify-content: space-between; font-size: 12px; margin: 4px 0; color: #444; }
-              .total { display: flex; justify-content: space-between; font-weight: bold; font-size: 14px; color: #6f424a; border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; }
-              .footer-total { margin-top: 20px; padding: 12px 16px; background: #faf0ed; border-radius: 10px; font-size: 13px; display: flex; justify-content: space-between; font-weight: bold; color: #6f424a; }
-              @media print { .no-print { display: none; } body { padding: 10px; } }
-            </style></head><body>
-            <div class="no-print" style="text-align:right;margin-bottom:12px;">
-              <button onclick="window.print()" style="background:#6f424a;color:#fff;border:none;padding:10px 18px;border-radius:8px;font-weight:bold;cursor:pointer;">Imprimir / Salvar PDF</button>
-            </div>
-            <div class="header"><h1>ESPAÇO 101 · COMANDAS</h1><p>${titulo}</p></div>
-            <div class="grid">${blocos.map(b => `
-              <div class="card">
-                <div class="card-top"><span class="client">${b.client}</span><span class="badge">${b.paymentLabel}</span></div>
-                ${b.lines.map(l => `<div class="row"><span>${l.left}</span><span>${l.right}</span></div>`).join('')}
-                <div class="total"><span>Total</span><span>${formatCurrency(b.total)}</span></div>
-              </div>`).join('')}
-            </div>
-            <div class="footer-total"><span>Total Geral (${blocos.length} ${blocos.length === 1 ? 'nota' : 'notas'})</span><span>${formatCurrency(blocos.reduce((a, c) => a + c.total, 0))}</span></div>
-            <script>setTimeout(function(){ window.print(); }, 350);<\/script></body></html>`;
-          w.document.open(); w.document.write(htmlDoc); w.document.close();
+        const shareReceiptsPdfWhatsApp = async (titulo, blocos, phone = '') => {
+          try {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+              alert('Biblioteca de PDF ainda carregando. Recarregue a página e tente novamente.');
+              return;
+            }
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+            const pageW = doc.internal.pageSize.getWidth();
+            const pageH = doc.internal.pageSize.getHeight();
+            const margin = 14;
+            const contentW = pageW - margin * 2;
+            let y = 16;
+
+            const drawHeader = () => {
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(16);
+              doc.setTextColor(111, 66, 74);
+              doc.text('ESPAÇO 101 · COMANDAS', pageW / 2, y, { align: 'center' });
+              y += 6;
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(10);
+              doc.setTextColor(100, 100, 100);
+              doc.text(String(titulo || ''), pageW / 2, y, { align: 'center' });
+              y += 4;
+              doc.setDrawColor(111, 66, 74);
+              doc.setLineWidth(0.5);
+              doc.line(margin, y, pageW - margin, y);
+              y += 7;
+            };
+
+            drawHeader();
+
+            blocos.forEach((b) => {
+              const cardH = 18 + (b.lines.length * 6) + 8;
+              if (y + cardH > pageH - 22) {
+                doc.addPage();
+                y = 16;
+                drawHeader();
+              }
+
+              doc.setDrawColor(185, 166, 160);
+              doc.setLineWidth(0.3);
+              doc.roundedRect(margin, y, contentW, cardH, 3, 3, 'S');
+
+              let cy = y + 7;
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(11);
+              doc.setTextColor(25, 25, 25);
+              doc.text(String(b.client || 'Cliente'), margin + 4, cy);
+
+              doc.setFontSize(8.5);
+              doc.setTextColor(111, 66, 74);
+              doc.text(String(b.paymentLabel || ''), pageW - margin - 4, cy, { align: 'right' });
+
+              cy += 3;
+              doc.setDrawColor(235, 230, 228);
+              doc.line(margin + 4, cy, pageW - margin - 4, cy);
+              cy += 5;
+
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(9.5);
+              doc.setTextColor(65, 65, 65);
+              b.lines.forEach((l) => {
+                const leftText = doc.splitTextToSize(String(l.left || ''), contentW - 36)[0] || '';
+                doc.text(leftText, margin + 4, cy);
+                if (l.right) {
+                  doc.text(String(l.right), pageW - margin - 4, cy, { align: 'right' });
+                }
+                cy += 6;
+              });
+
+              doc.setDrawColor(235, 230, 228);
+              doc.line(margin + 4, cy - 2, pageW - margin - 4, cy - 2);
+              cy += 3;
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(10.5);
+              doc.setTextColor(111, 66, 74);
+              doc.text('Total', margin + 4, cy);
+              doc.text(formatCurrency(b.total), pageW - margin - 4, cy, { align: 'right' });
+
+              y += cardH + 5;
+            });
+
+            if (y + 16 > pageH - 12) {
+              doc.addPage();
+              y = 18;
+            }
+            const totalGeral = blocos.reduce((a, c) => a + (Number(c.total) || 0), 0);
+            doc.setFillColor(250, 240, 237);
+            doc.roundedRect(margin, y, contentW, 12, 3, 3, 'F');
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.setTextColor(111, 66, 74);
+            doc.text(`Total Geral (${blocos.length} ${blocos.length === 1 ? 'nota' : 'notas'})`, margin + 4, y + 7.5);
+            doc.text(formatCurrency(totalGeral), pageW - margin - 4, y + 7.5, { align: 'right' });
+
+            const safeName = String(titulo || 'comandas')
+              .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 45);
+            const fileName = `Espaco101_${safeName || 'Comandas'}.pdf`;
+            const pdfBlob = doc.output('blob');
+            const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+            const shareText = `Comandas Espaço 101 (${titulo}) · Total: ${formatCurrency(totalGeral)}`;
+
+            if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+              try {
+                await navigator.share({
+                  files: [pdfFile],
+                  title: `Comandas Espaço 101`,
+                  text: shareText
+                });
+                return;
+              } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return;
+              }
+            }
+
+            doc.save(fileName);
+            const cleanPhone = String(phone || '').replace(/\D/g, '');
+            const wppMsg = `Olá! Segue o PDF das comandas do *Espaço 101* (${titulo}) · *Total:* ${formatCurrency(totalGeral)}`;
+            const wppUrl = cleanPhone.length >= 10
+              ? `https://api.whatsapp.com/send?phone=${cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`}&text=${encodeURIComponent(wppMsg)}`
+              : `https://api.whatsapp.com/send?text=${encodeURIComponent(wppMsg)}`;
+            window.open(wppUrl, '_blank');
+          } catch (err) {
+            alert('Erro ao gerar o PDF: ' + (err?.message || err));
+          }
         };
 
         const buildSingleBlock = (item) => ({
@@ -1133,8 +1229,8 @@
                   }}
                   className="flex items-center gap-2 rounded-2xl bg-white text-[#6f424a] hover:bg-[#faf0ed] px-4 py-2.5 text-xs font-bold shadow-sm transition"
                 >
-                  <Icon name="receipt" size={15} />
-                  <span>Gerar PDF Geral</span>
+                  <Icon name="whatsapp" size={15} />
+                  <span>Enviar PDF</span>
                 </button>
               </div>
 
@@ -1187,7 +1283,7 @@
                       >
                         {PAYMENT_METHODS.map(pm => <option key={pm} value={pm}>{pm === 'Pendente' ? 'Pagamento: Pendente' : `Pago via ${pm}`}</option>)}
                       </select>
-                      <button type="button" onClick={() => openPrintableReceipts(`Comanda · ${item.client}`, [buildSingleBlock(item)])} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-[#faf5f2] hover:bg-[#f2e7e1] px-3.5 py-2 text-xs font-bold text-[#6f424a] transition"><Icon name="receipt" size={14} /><span>Ver Nota (PDF)</span></button>
+                      <button type="button" onClick={() => shareReceiptsPdfWhatsApp(`Comanda · ${item.client}`, [buildSingleBlock(item)], item.phone)} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-[#faf5f2] hover:bg-[#f2e7e1] px-3.5 py-2 text-xs font-bold text-[#6f424a] transition"><Icon name="receipt" size={14} /><span>Enviar PDF</span></button>
                       <button type="button" onClick={() => sendReceiptWhatsApp(item.client, item.phone, `✨ *Procedimento:* ${item.service}\n📅 *Data:* ${item.date.split('-').reverse().join('/')} às ${formatTime(item.time)}\n👤 *Profissional:* ${item.pro}`, item.price, item.payment || 'Pendente')} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition"><Icon name="whatsapp" size={14} /><span>WhatsApp</span></button>
                     </div>
                   </div>
@@ -1224,7 +1320,7 @@
                       </div>
 
                       <div className="pt-1 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => openPrintableReceipts(`Comanda · ${g.client} (${weekRangeLabel})`, [buildGroupedBlock(g)])} className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-[#faf5f2] hover:bg-[#f2e7e1] px-3.5 py-2 text-xs font-bold text-[#6f424a] transition"><Icon name="receipt" size={14} /><span>Ver Nota Agrupada (PDF)</span></button>
+                        <button type="button" onClick={() => shareReceiptsPdfWhatsApp(`Comanda · ${g.client} (${weekRangeLabel})`, [buildGroupedBlock(g)], g.phone)} className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-[#faf5f2] hover:bg-[#f2e7e1] px-3.5 py-2 text-xs font-bold text-[#6f424a] transition"><Icon name="receipt" size={14} /><span>Enviar PDF</span></button>
                         <button type="button" onClick={() => sendReceiptWhatsApp(g.client, g.phone, g.items.map(it => `• ${it.date.split('-').reverse().slice(0, 2).join('/')} ${formatTime(it.time)} - ${it.service} (${it.pro}): ${formatCurrency(it.price)}`).join('\n'), g.total, paySummary)} className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition"><Icon name="whatsapp" size={14} /><span>WhatsApp</span></button>
                       </div>
                     </div>
@@ -1302,13 +1398,13 @@
                         type="button"
                         disabled={pdfItems.length === 0}
                         onClick={() => {
-                          openPrintableReceipts(pdfTitle, comandaViewMode === 'agrupado' ? pdfGrouped.map(buildGroupedBlock) : pdfItems.map(buildSingleBlock));
+                          shareReceiptsPdfWhatsApp(pdfTitle, comandaViewMode === 'agrupado' ? pdfGrouped.map(buildGroupedBlock) : pdfItems.map(buildSingleBlock));
                           setPdfModalOpen(false);
                         }}
-                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-[#6f424a] hover:bg-[#5b363d] py-2.5 text-xs font-bold text-white transition disabled:opacity-50"
+                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 text-xs font-bold text-white transition disabled:opacity-50"
                       >
-                        <Icon name="receipt" size={14} />
-                        <span>Gerar PDF</span>
+                        <Icon name="whatsapp" size={14} />
+                        <span>Enviar PDF</span>
                       </button>
                     </div>
                   </div>
