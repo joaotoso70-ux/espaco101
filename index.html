@@ -303,6 +303,10 @@
       const [comandaViewMode, setComandaViewMode] = useState('individual');
       const [comandaSearch, setComandaSearch] = useState('');
       const [comandaProFilter, setComandaProFilter] = useState('Todos');
+      const [pdfModalOpen, setPdfModalOpen] = useState(false);
+      const [pdfPeriodType, setPdfPeriodType] = useState('semana');
+      const [pdfStartDate, setPdfStartDate] = useState(getTodayISO());
+      const [pdfEndDate, setPdfEndDate] = useState(getTodayISO());
 
       useEffect(() => { setLocalWppText(wppTemplate); }, [wppTemplate]);
       useEffect(() => { setLocalWppBookingText(wppBookingTemplate); }, [wppBookingTemplate]);
@@ -1121,12 +1125,16 @@
                 </div>
                 <button
                   type="button"
-                  disabled={weekItems.length === 0}
-                  onClick={() => openPrintableReceipts(weekRangeLabel, comandaViewMode === 'agrupado' ? groupedClients.map(buildGroupedBlock) : weekItems.map(buildSingleBlock))}
-                  className="flex items-center gap-2 rounded-2xl bg-white text-[#6f424a] hover:bg-[#faf0ed] px-4 py-2.5 text-xs font-bold shadow-sm transition disabled:opacity-50"
+                  onClick={() => {
+                    setPdfPeriodType('semana');
+                    setPdfStartDate(weekStartISO);
+                    setPdfEndDate(weekEndISO);
+                    setPdfModalOpen(true);
+                  }}
+                  className="flex items-center gap-2 rounded-2xl bg-white text-[#6f424a] hover:bg-[#faf0ed] px-4 py-2.5 text-xs font-bold shadow-sm transition"
                 >
                   <Icon name="receipt" size={15} />
-                  <span>Gerar PDF Geral (Todas)</span>
+                  <span>Gerar PDF Geral</span>
                 </button>
               </div>
 
@@ -1224,6 +1232,89 @@
                 }) : <div className="rounded-3xl border border-stone-200/70 bg-white p-12 text-center text-xs text-stone-400">Nenhuma comanda encontrada nesta semana.</div>
               )}
             </div>
+
+            {pdfModalOpen && (() => {
+              const hojePdf = new Date();
+              const mesIniISO = `${hojePdf.getFullYear()}-${String(hojePdf.getMonth() + 1).padStart(2, '0')}-01`;
+              const ultimoDiaMes = new Date(hojePdf.getFullYear(), hojePdf.getMonth() + 1, 0).getDate();
+              const mesFimISO = `${hojePdf.getFullYear()}-${String(hojePdf.getMonth() + 1).padStart(2, '0')}-${String(ultimoDiaMes).padStart(2, '0')}`;
+
+              const pdfItems = appointments
+                .map((item, idx) => ({ ...item, _idx: idx, payment: item.payment || 'Pendente' }))
+                .filter(a => a.date && a.status !== 'cancelado' && a.date >= pdfStartDate && a.date <= pdfEndDate)
+                .filter(a => comandaProFilter === 'Todos' || a.pro === comandaProFilter)
+                .filter(a => !comandaSearch.trim() || String(a.client || '').toLowerCase().includes(comandaSearch.trim().toLowerCase()))
+                .sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time)));
+
+              const pdfGrouped = Object.values(
+                pdfItems.reduce((acc, item) => {
+                  const key = String(item.client || 'Cliente').trim().toLowerCase();
+                  if (!acc[key]) acc[key] = { client: item.client, phone: item.phone || '', items: [], total: 0 };
+                  acc[key].items.push(item);
+                  acc[key].total += Number(item.price) || 0;
+                  return acc;
+                }, {})
+              ).sort((a, b) => a.client.localeCompare(b.client));
+
+              const pdfTotalVal = pdfItems.reduce((acc, c) => acc + (Number(c.price) || 0), 0);
+              const fmtBR = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+              const pdfTitle = `${fmtBR(pdfStartDate)} a ${fmtBR(pdfEndDate)}${comandaProFilter !== 'Todos' ? ` · ${comandaProFilter}` : ''}`;
+
+              return (
+                <div onMouseDown={() => setPdfModalOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/45 backdrop-blur-sm p-4 w-full">
+                  <div onMouseDown={e => e.stopPropagation()} className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-stone-100 space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#9d6269]">Exportar Comandas</p>
+                        <h3 className="font-serif text-xl font-bold text-stone-900">Escolher Período do PDF</h3>
+                      </div>
+                      <button type="button" onClick={() => setPdfModalOpen(false)} className="grid w-8 h-8 place-items-center rounded-full bg-stone-100 text-stone-500 hover:bg-stone-200 transition"><Icon name="x" size={16} /></button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-2xl bg-stone-100 p-1.5">
+                      <button type="button" onClick={() => { setPdfPeriodType('semana'); setPdfStartDate(weekStartISO); setPdfEndDate(weekEndISO); }} className={`rounded-xl py-2 text-xs font-bold transition ${pdfPeriodType === 'semana' ? 'bg-white text-[#6f424a] shadow-xs' : 'text-stone-600'}`}>Semana</button>
+                      <button type="button" onClick={() => { setPdfPeriodType('mes'); setPdfStartDate(mesIniISO); setPdfEndDate(mesFimISO); }} className={`rounded-xl py-2 text-xs font-bold transition ${pdfPeriodType === 'mes' ? 'bg-white text-[#6f424a] shadow-xs' : 'text-stone-600'}`}>Mês Atual</button>
+                      <button type="button" onClick={() => setPdfPeriodType('custom')} className={`rounded-xl py-2 text-xs font-bold transition ${pdfPeriodType === 'custom' ? 'bg-white text-[#6f424a] shadow-xs' : 'text-stone-600'}`}>Editar Datas</button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-bold text-stone-600 block mb-1">De:</label>
+                        <input type="date" value={pdfStartDate} onChange={e => { if (e.target.value) { setPdfStartDate(e.target.value); setPdfPeriodType('custom'); } }} className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold outline-none focus:bg-white focus:border-[#9d6269]" />
+                      </div>
+                      <div>
+                        <label className="text-xs font-bold text-stone-600 block mb-1">Até:</label>
+                        <input type="date" value={pdfEndDate} onChange={e => { if (e.target.value) { setPdfEndDate(e.target.value); setPdfPeriodType('custom'); } }} className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold outline-none focus:bg-white focus:border-[#9d6269]" />
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#faf5f2] border border-[#e8dcd5] p-4 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-stone-800">{pdfItems.length} {pdfItems.length === 1 ? 'atendimento' : 'atendimentos'} ({comandaViewMode === 'agrupado' ? `${pdfGrouped.length} notas agrupadas` : 'individuais'})</p>
+                        <p className="text-[11px] text-stone-500 mt-0.5">{pdfTitle}</p>
+                      </div>
+                      <span className="font-serif text-lg font-bold text-[#6f424a] shrink-0">{formatCurrency(pdfTotalVal)}</span>
+                    </div>
+
+                    <div className="pt-1 flex gap-2">
+                      <button type="button" onClick={() => setPdfModalOpen(false)} className="flex-1 rounded-xl border border-stone-200 py-2.5 text-xs font-bold text-stone-600 hover:bg-stone-50 transition">Cancelar</button>
+                      <button
+                        type="button"
+                        disabled={pdfItems.length === 0}
+                        onClick={() => {
+                          openPrintableReceipts(pdfTitle, comandaViewMode === 'agrupado' ? pdfGrouped.map(buildGroupedBlock) : pdfItems.map(buildSingleBlock));
+                          setPdfModalOpen(false);
+                        }}
+                        className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-[#6f424a] hover:bg-[#5b363d] py-2.5 text-xs font-bold text-white transition disabled:opacity-50"
+                      >
+                        <Icon name="receipt" size={14} />
+                        <span>Gerar PDF</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         );
       }
@@ -2266,6 +2357,12 @@
                   </div>
                   <label className="block"><span className="text-xs font-bold text-stone-600">Profissional</span><select value={professional} onChange={e => setProfessional(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none">{teamUsers.map(u => <option key={u.name} value={u.name}>{u.name} ({u.role})</option>)}</select></label>
                   <label className="block">
+                    <span className="text-xs font-bold text-stone-600">Forma de Pagamento</span>
+                    <select value={payment} onChange={e => setPayment(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none">
+                      {PAYMENT_METHODS.map(pm => <option key={pm} value={pm}>{pm}</option>)}
+                    </select>
+                  </label>
+                  <label className="block">
                     <span className="text-xs font-bold text-stone-600">Observações (opcional)</span>
                     <textarea
                       rows={3}
@@ -2274,12 +2371,6 @@
                       placeholder="Ex: Sensibilidade, preferência de cor, alergia..."
                       className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-[#9d6269] focus:bg-white resize-none"
                     />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-bold text-stone-600">Forma de Pagamento</span>
-                    <select value={payment} onChange={e => setPayment(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none">
-                      {PAYMENT_METHODS.map(pm => <option key={pm} value={pm}>{pm}</option>)}
-                    </select>
                   </label>
                 </div>
                 <button type="button" onClick={addAppointment} disabled={isSaving} className={`mt-6 w-full rounded-xl py-3.5 text-sm font-bold text-white transition ${isSaving ? 'bg-stone-400 cursor-not-allowed' : 'bg-[#6f424a] hover:bg-[#5b363d]'}`}>{isSaving ? 'Salvando...' : (editingAppIndex !== null ? 'Salvar Alterações' : 'Confirmar Agendamento')}</button>
