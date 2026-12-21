@@ -2126,8 +2126,9 @@
         setIsSaving(false);
 
         if (res && res.sucesso) {
-          if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? novoItem : it)); setToast('Agendamento atualizado com sucesso!'); }
-          else { setAppointments(prev => [...prev, novoItem]); setToast('Horário agendado com sucesso!'); if (isAdmin) setWppConfirmModal(novoItem); }
+          const itemSalvo = { ...novoItem, row: res.row || (antigoItem ? antigoItem.row : undefined) };
+          if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? itemSalvo : it)); setToast('Agendamento atualizado com sucesso!'); }
+          else { setAppointments(prev => [...prev, itemSalvo]); setToast('Horário agendado com sucesso!'); if (isAdmin) setWppConfirmModal(itemSalvo); }
           if (res.clientes) setClientsList(res.clientes);
           setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices(services[0] ? [services[0].name] : []); setServiceSearch(''); setShowClientSuggestions(false);
         } else setToast('⚠️ ' + (res?.erro || 'Erro ao gravar na planilha.'));
