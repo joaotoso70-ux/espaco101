@@ -2079,7 +2079,7 @@
       const professionalAppointments = appointments.map((item, index) => ({ item, index })).filter(({ item }) => item.status !== 'cancelado' && (agendaProfessional === 'Todos' || item.pro === agendaProfessional) && item.date === appDate).sort((a, b) => timeToMinutes(a.item.time) - timeToMinutes(b.item.time));
 
       const menuItems = isAdmin
-        ? [['Início', 'home'], ['Agenda', 'calendar'], ['Cadastro de Clientes', 'userPlus'], ['Clientes', 'users'], ['Financeiro', 'wallet'], ['Comandas', 'receipt'], ['Mensagem WhatsApp', 'whatsapp'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']]
+        ? [['Início', 'home'], ['Agenda', 'calendar'], ['Cadastro de Clientes', 'userPlus'], ['Clientes', 'users'], ['Comandas', 'receipt'], ['Financeiro', 'wallet'], ['Mensagem WhatsApp', 'whatsapp'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']]
         : [['Início', 'home'], ['Agenda', 'calendar'], ['Financeiro', 'wallet'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']];
 
       if (!loggedIn) {
