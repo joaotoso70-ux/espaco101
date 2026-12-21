@@ -298,6 +298,7 @@
       const [savingClient, setSavingClient] = useState(false);
 
       const [editingClientObj, setEditingClientObj] = useState(null);
+      const [historyClientObj, setHistoryClientObj] = useState(null);
       const [editClientName, setEditClientName] = useState('');
       const [editClientPhone, setEditClientPhone] = useState('');
       const [savingEditClient, setSavingEditClient] = useState(false);
@@ -747,11 +748,15 @@
             <div className="divide-y divide-stone-100 rounded-2xl border border-stone-100 overflow-hidden">
               {filteredClientsList.map((c, idx) => (
                 <div key={`${c.name}-${c.phone}-${idx}`} className="flex items-center justify-between px-4 py-3.5 hover:bg-stone-50 transition gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="grid w-9 h-9 shrink-0 place-items-center rounded-full bg-rose-100 text-xs font-bold text-rose-700">{String(c.name).slice(0, 2).toUpperCase()}</span>
-                    <div className="min-w-0"><p className="text-sm font-bold text-stone-800 truncate">{c.name}</p><p className="text-xs text-stone-500 truncate">{c.phone || 'Sem telefone cadastrado'}</p></div>
-                  </div>
+                  <button type="button" onClick={() => setHistoryClientObj(c)} className="flex items-center gap-3 min-w-0 flex-1 text-left group">
+                    <span className="grid w-9 h-9 shrink-0 place-items-center rounded-full bg-rose-100 text-xs font-bold text-rose-700 group-hover:bg-[#6f424a] group-hover:text-white transition">{String(c.name).slice(0, 2).toUpperCase()}</span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-stone-800 group-hover:text-[#6f424a] truncate transition">{c.name}</p>
+                      <p className="text-xs text-stone-500 truncate">{c.phone || 'Sem telefone cadastrado'}</p>
+                    </div>
+                  </button>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => setHistoryClientObj(c)} title="Ver histórico" className="flex items-center gap-1 rounded-xl border border-stone-200 bg-[#faf5f2] px-2.5 py-1.5 text-xs font-bold text-[#6f424a] hover:bg-[#f2e7e1] transition"><Icon name="history" size={14}/><span className="hidden sm:inline">Histórico</span></button>
                     <button type="button" onClick={() => openEditClientModal(c)} title="Editar cliente" className="flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-100 transition"><Icon name="edit" size={14}/><span className="hidden sm:inline">Editar</span></button>
                     <button type="button" onClick={() => onDeleteClient(c.name, c.phone)} title="Excluir cliente" className="flex items-center gap-1 rounded-xl border border-red-200 bg-red-50/60 px-2.5 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 transition"><Icon name="trash" size={14}/><span className="hidden sm:inline">Excluir</span></button>
                   </div>
@@ -779,6 +784,73 @@
               </div>
             </div>
           )}
+
+          {historyClientObj && (() => {
+            const targetName = String(historyClientObj.name || '').trim().toLowerCase();
+            const targetPhone = String(historyClientObj.phone || '').replace(/\D/g, '');
+            const clientHistory = appointments
+              .filter(a => {
+                if (a.status === 'cancelado') return false;
+                const aName = String(a.client || '').trim().toLowerCase();
+                const aPhone = String(a.phone || '').replace(/\D/g, '');
+                return aName === targetName || (targetPhone.length >= 8 && aPhone === targetPhone);
+              })
+              .sort((a, b) => b.date.localeCompare(a.date) || (timeToMinutes(b.time) - timeToMinutes(a.time)));
+            const totalGasto = clientHistory.reduce((acc, c) => acc + (Number(c.price) || 0), 0);
+
+            return (
+              <div onMouseDown={() => setHistoryClientObj(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/45 backdrop-blur-sm p-4 w-full">
+                <div onMouseDown={e => e.stopPropagation()} className="w-full max-w-lg rounded-3xl bg-white p-5 sm:p-6 shadow-2xl border border-stone-100 max-h-[85vh] flex flex-col">
+                  <div className="flex items-start justify-between pb-3 border-b border-stone-100 shrink-0 gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#9d6269]">Histórico da Cliente</p>
+                      <h3 className="font-serif text-xl font-bold text-stone-900 truncate">{historyClientObj.name}</h3>
+                      <p className="text-xs text-stone-500 mt-0.5">{historyClientObj.phone || 'Sem telefone cadastrado'}</p>
+                    </div>
+                    <button type="button" onClick={() => setHistoryClientObj(null)} className="grid w-8 h-8 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500 hover:bg-stone-200 transition"><Icon name="x" size={16} /></button>
+                  </div>
+
+                  <div className="mt-3 rounded-2xl bg-[#6f424a] px-4 py-2.5 text-white flex items-center justify-between gap-2 text-xs shrink-0">
+                    <span className="font-bold">{clientHistory.length} {clientHistory.length === 1 ? 'atendimento' : 'atendimentos'}</span>
+                    <span className="text-[#f2c4bb] font-bold">Total: {formatCurrency(totalGasto)}</span>
+                  </div>
+
+                  <div className="mt-3 overflow-y-auto divide-y divide-stone-100 flex-1 pr-1">
+                    {clientHistory.length > 0 ? clientHistory.map((item, idx) => (
+                      <button
+                        key={`${item.date}-${item.time}-${idx}`}
+                        type="button"
+                        onClick={() => { setHistoryClientObj(null); onSelectAppointment(appointments.indexOf(item)); }}
+                        className="w-full py-3 text-left hover:bg-stone-50 px-2 rounded-xl transition space-y-1"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-stone-900 leading-snug">{item.service}</p>
+                            <p className="text-xs text-stone-500 mt-0.5">📅 {item.date.split('-').reverse().join('/')} às {formatTime(item.time)} · <b>{item.pro}</b></p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="block text-sm font-bold text-[#6f424a]">{formatCurrency(item.price)}</span>
+                            <span className="block text-[10px] font-bold text-stone-400">{normalizePayment(item.payment)}</span>
+                          </div>
+                        </div>
+                        {item.notes && (
+                          <div className="rounded-xl bg-[#faf5f2] border border-[#e8dcd5] px-2.5 py-1.5 text-[11px] text-stone-600 leading-snug">
+                            📝 {item.notes}
+                          </div>
+                        )}
+                      </button>
+                    )) : (
+                      <p className="py-10 text-center text-xs text-stone-400">Nenhum atendimento registrado para esta cliente.</p>
+                    )}
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-stone-100 shrink-0">
+                    <button type="button" onClick={() => setHistoryClientObj(null)} className="w-full rounded-xl bg-[#6f424a] py-2.5 text-xs font-bold text-white hover:bg-[#5b363d] transition">Fechar</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       );
 
@@ -1728,6 +1800,7 @@
       const [payment, setPayment] = useState('Pendente');
       const [showClientSuggestions, setShowClientSuggestions] = useState(false);
       const [service, setService] = useState('');
+      const [selectedServices, setSelectedServices] = useState([]);
       const [professional, setProfessional] = useState('Carol');
       const [agendaProfessional, setAgendaProfessional] = useState('Todos');
 
@@ -1775,7 +1848,7 @@
 
         if (dados && dados.usuarios && dados.usuarios.length > 0) {
           setUsers(dados.usuarios);
-          if (dados.servicos) { setServices(dados.servicos); if (dados.servicos.length > 0 && !service) setService(dados.servicos[0].name); }
+          if (dados.servicos) { setServices(dados.servicos); if (dados.servicos.length > 0 && !service) { setService(dados.servicos[0].name); setSelectedServices(prev => prev.length ? prev : [dados.servicos[0].name]); } }
           if (dados.agendamentos) setAppointments(dados.agendamentos);
           if (dados.clientes) setClientsList(dados.clientes);
           if (dados.bloqueios) setBlockedDays(dados.bloqueios);
@@ -1986,6 +2059,8 @@
         setEditingAppIndex(index); setAppDate(item.date); setTime(formatTime(item.time)); setClient(item.client || ''); setClientPhone(item.phone || '');
         setNotes(item.notes || '');
         setPayment(normalizePayment(item.payment));
+        const parsedServs = String(item.service || '').split(' + ').map(s => s.trim()).filter(Boolean);
+        setSelectedServices(parsedServs.length > 0 ? parsedServs : (services[0] ? [services[0].name] : []));
         setService(item.service || (services[0] ? services[0].name : '')); setProfessional(item.pro || (teamUsers[0]?.name || 'Carol'));
         setShowClientSuggestions(false); setDetail(null); setModal(true);
       };
@@ -2001,10 +2076,18 @@
           if (appDate === hojeISO && timeToMinutes(cleanStart) < (new Date().getHours() * 60 + new Date().getMinutes())) return setToast('⚠️ Não é permitido agendar para um horário que já passou.');
         }
 
-        const actualService = service || (services[0] ? services[0].name : 'Atendimento');
-        const selectedServiceObj = services.find(s => s.name === actualService);
-        const precoServico = selectedServiceObj ? Number(selectedServiceObj.price) : 0;
-        const cleanEnd = addMinutesToTime(cleanStart, selectedServiceObj ? parseMinutes(selectedServiceObj.time) : 60);
+        const chosenServices = selectedServices.length > 0 ? selectedServices : (service ? [service] : (services[0] ? [services[0].name] : []));
+        if (chosenServices.length === 0) return setToast('⚠️ Selecione pelo menos um serviço.');
+        const actualService = chosenServices.join(' + ');
+        const precoServico = chosenServices.reduce((acc, sName) => {
+          const obj = services.find(s => s.name === sName);
+          return acc + (obj ? Number(obj.price) : 0);
+        }, 0);
+        const duracaoTotal = chosenServices.reduce((acc, sName) => {
+          const obj = services.find(s => s.name === sName);
+          return acc + (obj ? parseMinutes(obj.time) : 60);
+        }, 0) || 60;
+        const cleanEnd = addMinutesToTime(cleanStart, duracaoTotal);
         const newStart = timeToMinutes(cleanStart);
         const newEnd = timeToMinutes(cleanEnd);
 
@@ -2029,7 +2112,7 @@
           if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? novoItem : it)); setToast('Agendamento atualizado com sucesso!'); }
           else { setAppointments(prev => [...prev, novoItem]); setToast('Horário agendado com sucesso!'); if (isAdmin) setWppConfirmModal(novoItem); }
           if (res.clientes) setClientsList(res.clientes);
-          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setShowClientSuggestions(false);
+          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices(services[0] ? [services[0].name] : []); setShowClientSuggestions(false);
         } else setToast('⚠️ ' + (res?.erro || 'Erro ao gravar na planilha.'));
       };
 
@@ -2478,7 +2561,41 @@
                       <label className="block"><span className="text-xs font-bold text-stone-600">WhatsApp (opcional)</span><input value={clientPhone} onChange={e => setClientPhone(e.target.value)} placeholder="(51) 99999-9999" className="mt-1 w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none" /></label>
                     )}
                   </div>
-                  <label className="block"><span className="text-xs font-bold text-stone-600">Serviço</span><select value={service} onChange={e => setService(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm outline-none">{services.map(s => <option key={s.name} value={s.name}>{s.name} ({formatCurrency(s.price)})</option>)}</select></label>
+                  <div className="block">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold text-stone-600">Serviços (pode marcar mais de um)</span>
+                      <span className="text-[11px] font-bold text-[#6f424a]">{selectedServices.length} selecionado(s)</span>
+                    </div>
+                    <div className="max-h-40 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50 p-1.5 space-y-1">
+                      {services.map(s => {
+                        const checked = selectedServices.includes(s.name);
+                        return (
+                          <button
+                            key={s.name}
+                            type="button"
+                            onClick={() => setSelectedServices(prev => prev.includes(s.name) ? prev.filter(x => x !== s.name) : [...prev, s.name])}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition ${checked ? 'bg-[#faf0ed] border border-[#9d6269] text-[#6f424a] font-bold' : 'bg-white border border-transparent text-stone-700 hover:bg-stone-100'}`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className={`grid w-4 h-4 shrink-0 place-items-center rounded border text-[10px] ${checked ? 'bg-[#6f424a] border-[#6f424a] text-white' : 'border-stone-300 bg-white'}`}>{checked ? '✓' : ''}</span>
+                              <span className="truncate">{s.name}</span>
+                            </div>
+                            <span className="shrink-0 text-[11px] font-semibold opacity-80">{formatCurrency(s.price)} · {s.time}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedServices.length > 0 && (() => {
+                      const totalP = selectedServices.reduce((acc, sName) => acc + Number(services.find(s => s.name === sName)?.price || 0), 0);
+                      const totalM = selectedServices.reduce((acc, sName) => acc + parseMinutes(services.find(s => s.name === sName)?.time || '60 min'), 0) || 60;
+                      return (
+                        <div className="mt-1.5 flex items-center justify-between rounded-xl bg-[#faf5f2] border border-[#e8dcd5] px-3 py-1.5 text-[11px] font-bold text-[#6f424a]">
+                          <span>Duração: {totalM} min (até {addMinutesToTime(time, totalM)})</span>
+                          <span>Total: {formatCurrency(totalP)}</span>
+                        </div>
+                      );
+                    })()}
+                  </div>
                   <div className="grid grid-cols-2 gap-3">
                     <label><span className="text-xs font-bold text-stone-600">Data</span><input type="date" min={editingAppIndex !== null ? undefined : getTodayISO()} value={editingAppIndex !== null ? appDate : (appDate < getTodayISO() ? getTodayISO() : appDate)} onChange={e => setAppDate(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none bg-white"/></label>
                     <label><span className="text-xs font-bold text-stone-600">Início</span><input type="time" value={time} onChange={e => setTime(e.target.value)} className="mt-1 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none bg-white" /></label>
