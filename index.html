@@ -72,7 +72,14 @@
     const LOCAL_LOGO = "./logo.png";
 
     const DEFAULT_WPP_TEMPLATE = "Olá, {cliente}! Passando para confirmar seu horário no Espaço 101: 💅\n\n✨ Procedimento: {servico}\n📅 Data: {data}\n⏰ Horário: {horario}\n👤 Profissional: {profissional}\n💰 Valor: {valor}\n\nPodemos confirmar sua presença?";
-    const PAYMENT_METHODS = ['Pendente', 'Pix', 'Cartão Crédito', 'Cartão Débito', 'Dinheiro'];
+    const PAYMENT_METHODS = ['Pendente', 'Pix', 'Crédito', 'Débito', 'Dinheiro'];
+    const normalizePayment = (val) => {
+      const s = String(val || '').trim();
+      if (!s) return 'Pendente';
+      if (s === 'Cartão Crédito' || s === 'Credito') return 'Crédito';
+      if (s === 'Cartão Débito' || s === 'Debito') return 'Débito';
+      return s;
+    };
     const DEFAULT_WPP_BOOKING_TEMPLATE = "Olá, *{cliente}*! Tudo bem?\n\nSeu horário no Espaço 101 foi agendado com sucesso! Confira os detalhes:\n\n📅 *Data:* {data}\n⏰ *Horário:* {horario}\n📌 *Procedimento:* {servico}\n\nCaso precise remarcar ou cancelar, por favor nos avise com antecedência. Até lá!";
 
     function tocarCampainhaNotificacao() {
@@ -1002,7 +1009,7 @@
         };
 
         const weekItems = appointments
-          .map((item, idx) => ({ ...item, _idx: idx, payment: item.payment || 'Pendente' }))
+          .map((item, idx) => ({ ...item, _idx: idx, payment: normalizePayment(item.payment) }))
           .filter(a => a.date && a.status !== 'cancelado' && a.date >= weekStartISO && a.date <= weekEndISO)
           .filter(a => comandaProFilter === 'Todos' || a.pro === comandaProFilter)
           .filter(a => !comandaSearch.trim() || String(a.client || '').toLowerCase().includes(comandaSearch.trim().toLowerCase()))
@@ -1011,7 +1018,7 @@
         const totalSemana = weekItems.reduce((acc, c) => acc + (Number(c.price) || 0), 0);
         const sumByPay = (fn) => weekItems.filter(fn).reduce((acc, c) => ({ total: acc.total + (Number(c.price) || 0), count: acc.count + 1 }), { total: 0, count: 0 });
         const statsPix = sumByPay(a => a.payment === 'Pix');
-        const statsCartao = sumByPay(a => a.payment === 'Cartão Crédito' || a.payment === 'Cartão Débito');
+        const statsCartao = sumByPay(a => a.payment === 'Crédito' || a.payment === 'Débito' || a.payment === 'Cartão Crédito' || a.payment === 'Cartão Débito');
         const statsDinheiro = sumByPay(a => a.payment === 'Dinheiro');
         const statsPendente = sumByPay(a => !a.payment || a.payment === 'Pendente');
 
@@ -1031,7 +1038,7 @@
         const getPayBadgeClass = (pay) => {
           if (!pay || pay === 'Pendente') return 'bg-amber-50 text-amber-700 border-amber-200';
           if (pay === 'Pix') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-          if (pay.includes('Cartão')) return 'bg-sky-50 text-sky-700 border-sky-200';
+          if (pay.includes('Cartão') || pay === 'Crédito' || pay === 'Débito') return 'bg-sky-50 text-sky-700 border-sky-200';
           return 'bg-purple-50 text-purple-700 border-purple-200';
         };
 
@@ -1281,7 +1288,7 @@
                         onChange={e => onUpdatePayment(item._idx, e.target.value)}
                         className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold text-stone-700 outline-none focus:border-[#9d6269]"
                       >
-                        {PAYMENT_METHODS.map(pm => <option key={pm} value={pm}>{pm === 'Pendente' ? 'Pagamento: Pendente' : `Pago via ${pm}`}</option>)}
+                        {PAYMENT_METHODS.map(pm => <option key={pm} value={pm}>{pm}</option>)}
                       </select>
                       <button type="button" onClick={() => shareReceiptsPdfWhatsApp(`Comanda · ${item.client}`, [buildSingleBlock(item)], item.phone)} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-[#faf5f2] hover:bg-[#f2e7e1] px-3.5 py-2 text-xs font-bold text-[#6f424a] transition"><Icon name="receipt" size={14} /><span>Enviar PDF</span></button>
                       <button type="button" onClick={() => sendReceiptWhatsApp(item.client, item.phone, `✨ *Procedimento:* ${item.service}\n📅 *Data:* ${item.date.split('-').reverse().join('/')} às ${formatTime(item.time)}\n👤 *Profissional:* ${item.pro}`, item.price, item.payment || 'Pendente')} className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition"><Icon name="whatsapp" size={14} /><span>WhatsApp</span></button>
@@ -1336,7 +1343,7 @@
               const mesFimISO = `${hojePdf.getFullYear()}-${String(hojePdf.getMonth() + 1).padStart(2, '0')}-${String(ultimoDiaMes).padStart(2, '0')}`;
 
               const pdfItems = appointments
-                .map((item, idx) => ({ ...item, _idx: idx, payment: item.payment || 'Pendente' }))
+                .map((item, idx) => ({ ...item, _idx: idx, payment: normalizePayment(item.payment) }))
                 .filter(a => a.date && a.status !== 'cancelado' && a.date >= pdfStartDate && a.date <= pdfEndDate)
                 .filter(a => comandaProFilter === 'Todos' || a.pro === comandaProFilter)
                 .filter(a => !comandaSearch.trim() || String(a.client || '').toLowerCase().includes(comandaSearch.trim().toLowerCase()))
@@ -1953,7 +1960,7 @@
         const item = appointments[index]; if (!item) return;
         setEditingAppIndex(index); setAppDate(item.date); setTime(formatTime(item.time)); setClient(item.client || ''); setClientPhone(item.phone || '');
         setNotes(item.notes || '');
-        setPayment(item.payment || 'Pendente');
+        setPayment(normalizePayment(item.payment));
         setService(item.service || (services[0] ? services[0].name : '')); setProfessional(item.pro || (teamUsers[0]?.name || 'Carol'));
         setShowClientSuggestions(false); setDetail(null); setModal(true);
       };
@@ -2493,11 +2500,11 @@
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="text-xs text-stone-500">💳 Pagamento:</span>
                     {isAdmin ? (
-                      <select value={appointments[detail].payment || 'Pendente'} onChange={e => updateAppointmentPayment(detail, e.target.value)} className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-bold text-[#6f424a] outline-none">
+                      <select value={normalizePayment(appointments[detail].payment)} onChange={e => updateAppointmentPayment(detail, e.target.value)} className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-bold text-[#6f424a] outline-none">
                         {PAYMENT_METHODS.map(pm => <option key={pm} value={pm}>{pm}</option>)}
                       </select>
                     ) : (
-                      <span className="text-xs font-bold text-stone-700">{appointments[detail].payment || 'Pendente'}</span>
+                      <span className="text-xs font-bold text-stone-700">{normalizePayment(appointments[detail].payment)}</span>
                     )}
                   </div>
                   {isAdmin && (appointments[detail].phone ? <p className="text-xs text-stone-600 font-semibold pt-1">📱 {appointments[detail].phone}</p> : <p className="text-[11px] text-stone-400 italic pt-1">Sem telefone cadastrado</p>)}
