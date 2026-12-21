@@ -257,7 +257,7 @@
       const num = parseInt(s, 10);
       return isNaN(num) || num <= 0 ? 60 : num;
     };
-    const formatDurationMinutes = (timeStr) => `${parseMinutes(timeStr)} min`;
+    const formatDurationMinutes = (timeStr) => `${parseMinutes(timeStr)} minutos`;
     const addMinutesToTime = (timeStr, minutes) => {
       const [h, m] = formatTime(timeStr).split(':').map(Number);
       const total = h * 60 + m + minutes;
@@ -2060,7 +2060,7 @@
       const handleSaveService = async () => {
         if (!servName.trim() || !servPrice) return setToast('Preencha nome e preço.');
         const minsVal = Math.max(1, parseInt(String(servTime || '').replace(/\D/g, ''), 10) || 60);
-        const novo = { name: servName.trim(), time: `${minsVal} min`, price: Number(servPrice) || 0 };
+        const novo = { name: servName.trim(), time: `${minsVal} minutos`, price: Number(servPrice) || 0 };
         await callAPI('salvarServico', { novo, nomeAntigo: editingService ? editingService.name : null });
         setServices(editingService ? services.map(s => s.name === editingService.name ? novo : s) : [...services, novo]);
         setServiceModal(false); setToast('Serviço salvo com sucesso!');
@@ -2504,19 +2504,18 @@
                   <div><label className="text-xs font-bold text-stone-600 block mb-1">Nome do Procedimento</label><input type="text" value={servName} onChange={e => setServName(e.target.value)} placeholder="Ex: Manicure, Mechas..." className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none bg-stone-50"/></div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-xs font-bold text-stone-600 block mb-1">Duração (minutos)</label>
+                      <label className="text-xs font-bold text-stone-600 block mb-1">Duração</label>
                       <div className="relative">
                         <input
-                          type="number"
+                          type="text"
                           inputMode="numeric"
-                          min="1"
-                          step="1"
+                          pattern="[0-9]*"
                           value={servTime}
                           onChange={e => setServTime(e.target.value.replace(/\D/g, ''))}
                           placeholder="60"
-                          className="w-full rounded-xl border border-stone-200 pl-3 pr-11 py-2 text-sm font-bold outline-none bg-stone-50 focus:bg-white focus:border-[#9d6269]"
+                          className="w-full rounded-xl border border-stone-200 pl-3 pr-16 py-2 text-sm font-bold outline-none bg-stone-50 focus:bg-white focus:border-[#9d6269]"
                         />
-                        <span className="pointer-events-none absolute right-3 top-2 text-xs font-bold text-stone-400">min</span>
+                        <span className="pointer-events-none absolute right-3 top-2 text-xs font-bold text-stone-400">minutos</span>
                       </div>
                     </div>
                     <div><label className="text-xs font-bold text-stone-600 block mb-1">Preço (R$)</label><input type="number" step="0.01" value={servPrice} onChange={e => setServPrice(e.target.value)} placeholder="100.00" className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none bg-stone-50"/></div>
