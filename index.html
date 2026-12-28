@@ -415,9 +415,10 @@
         return true;
       };
 
-      const futureAppointments = useMemo(() => appointments.filter(a => a.status !== 'cancelado' && a.date >= todayStr && (selectedClientPro === 'Todos' || a.pro === selectedClientPro) && matchFiltrosClientes(a)).sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time))), [appointments, selectedClientPro, todayStr, clientFltName, clientFltDate]);
-      const pastAppointments = useMemo(() => appointments.filter(a => a.status !== 'cancelado' && a.date < todayStr && (selectedHistPro === 'Todos' || a.pro === selectedHistPro) && matchFiltrosClientes(a)).sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time))), [appointments, selectedHistPro, todayStr, clientFltName, clientFltDate]);
-      const canceledAppointments = useMemo(() => appointments.filter(a => a.status === 'cancelado' && (selectedCancelPro === 'Todos' || a.pro === selectedCancelPro) && matchFiltrosClientes(a)).sort((a, b) => b.date.localeCompare(a.date) || (timeToMinutes(b.time) - timeToMinutes(a.time))), [appointments, selectedCancelPro, clientFltName, clientFltDate]);
+      const normAppStatus = (st) => String(st || 'agendado').trim().toLowerCase();
+      const futureAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'agendado' && (selectedClientPro === 'Todos' || a.pro === selectedClientPro) && matchFiltrosClientes(a)).sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time))), [appointments, selectedClientPro, clientFltName, clientFltDate]);
+      const pastAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'confirmado' && (selectedHistPro === 'Todos' || a.pro === selectedHistPro) && matchFiltrosClientes(a)).sort((a, b) => b.date.localeCompare(a.date) || (timeToMinutes(b.time) - timeToMinutes(a.time))), [appointments, selectedHistPro, clientFltName, clientFltDate]);
+      const canceledAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'cancelado' && (selectedCancelPro === 'Todos' || a.pro === selectedCancelPro) && matchFiltrosClientes(a)).sort((a, b) => b.date.localeCompare(a.date) || (timeToMinutes(b.time) - timeToMinutes(a.time))), [appointments, selectedCancelPro, clientFltName, clientFltDate]);
 
       const isDateInPeriod = (dateStr) => {
         if (!dateStr) return false;
@@ -878,24 +879,51 @@
           else setSelectedCancelPro(val);
         };
 
+        const totalAgendadas = appointments.filter(a => normAppStatus(a.status) === 'agendado').length;
+        const totalAtendidas = appointments.filter(a => normAppStatus(a.status) === 'confirmado').length;
+        const totalCanceladas = appointments.filter(a => normAppStatus(a.status) === 'cancelado').length;
+
         return (
           <div className="w-full px-4 py-6 md:px-8">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-stone-400">Gestão de Clientes</p>
-                <h1 className="mt-1 font-serif text-3xl font-bold">{clientSubTab === 'agendadas' ? 'Clientes Agendadas' : clientSubTab === 'atendidos' ? 'Clientes Atendidas' : 'Clientes Canceladas'}</h1>
-              </div>
-              <div className="inline-flex flex-wrap rounded-2xl bg-stone-200/80 p-1 self-start sm:self-auto shadow-inner border border-stone-300/40">
-                <button type="button" onClick={() => setClientSubTab('agendadas')} className={`flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap ${clientSubTab === 'agendadas' ? 'bg-white text-[#6f424a] shadow-xs' : 'text-stone-600 hover:text-stone-900'}`}><Icon name="calendar" size={15}/> Clientes Agendadas</button>
-                <button type="button" onClick={() => setClientSubTab('atendidos')} className={`flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap ${clientSubTab === 'atendidos' ? 'bg-white text-[#6f424a] shadow-xs' : 'text-stone-600 hover:text-stone-900'}`}><Icon name="history" size={15}/> Clientes Atendidas</button>
-                <button type="button" onClick={() => setClientSubTab('canceladas')} className={`flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap ${clientSubTab === 'canceladas' ? 'bg-white text-red-600 shadow-xs' : 'text-stone-600 hover:text-stone-900'}`}><Icon name="x" size={15}/> Clientes Canceladas</button>
-              </div>
+            <div className="mb-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-stone-400">Status de Atendimento</p>
+              <h1 className="mt-1 font-serif text-3xl font-bold">{clientSubTab === 'agendadas' ? 'Clientes Agendadas' : clientSubTab === 'atendidos' ? 'Clientes Atendidas' : 'Clientes Canceladas'}</h1>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 rounded-3xl bg-[#efe9e4] p-1.5 mb-5 border border-stone-200/70">
+              <button
+                type="button"
+                onClick={() => setClientSubTab('agendadas')}
+                className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-3 px-2 transition ${clientSubTab === 'agendadas' ? 'bg-[#6f424a] text-white shadow-sm' : 'text-stone-700 hover:bg-white/60'}`}
+              >
+                <Icon name="calendar" size={18} />
+                <span className="text-xs font-bold leading-tight">Agendadas</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${clientSubTab === 'agendadas' ? 'bg-white/20 text-white' : 'bg-stone-300/60 text-stone-600'}`}>{totalAgendadas}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setClientSubTab('atendidos')}
+                className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-3 px-2 transition ${clientSubTab === 'atendidos' ? 'bg-[#6f424a] text-white shadow-sm' : 'text-stone-700 hover:bg-white/60'}`}
+              >
+                <Icon name="check" size={18} />
+                <span className="text-xs font-bold leading-tight">Atendidas</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${clientSubTab === 'atendidos' ? 'bg-white/20 text-white' : 'bg-stone-300/60 text-stone-600'}`}>{totalAtendidas}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setClientSubTab('canceladas')}
+                className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-3 px-2 transition ${clientSubTab === 'canceladas' ? 'bg-red-600 text-white shadow-sm' : 'text-stone-700 hover:bg-white/60'}`}
+              >
+                <Icon name="x" size={18} />
+                <span className="text-xs font-bold leading-tight">Canceladas</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${clientSubTab === 'canceladas' ? 'bg-white/20 text-white' : 'bg-red-100 text-red-700'}`}>{totalCanceladas}</span>
+              </button>
             </div>
 
             <div className="flex gap-1.5 overflow-x-auto pb-2.5 [scrollbar-width:none]">
               <button type="button" onClick={() => setActiveSubPro('Todos')} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${activeSubPro === 'Todos' ? 'border-[#9d6269] bg-[#faf0ed] text-[#6f424a]' : 'border-stone-200 bg-white/70 hover:bg-white text-stone-600'}`}>★ Todos</button>
               {users.map(u => {
-                const count = clientSubTab === 'agendadas' ? appointments.filter(a => a.status !== 'cancelado' && a.pro === u.name && a.date >= todayStr).length : clientSubTab === 'atendidos' ? appointments.filter(a => a.status !== 'cancelado' && a.pro === u.name && a.date < todayStr).length : appointments.filter(a => a.status === 'cancelado' && a.pro === u.name).length;
+                const count = clientSubTab === 'agendadas' ? appointments.filter(a => normAppStatus(a.status) === 'agendado' && a.pro === u.name).length : clientSubTab === 'atendidos' ? appointments.filter(a => normAppStatus(a.status) === 'confirmado' && a.pro === u.name).length : appointments.filter(a => normAppStatus(a.status) === 'cancelado' && a.pro === u.name).length;
                 return (
                   <button key={u.name} type="button" onClick={() => setActiveSubPro(u.name)} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${activeSubPro === u.name ? 'border-[#9d6269] bg-[#faf0ed] text-[#6f424a]' : 'border-stone-200 bg-white/70 hover:bg-white text-stone-600'}`}>
                     {u.name} <span className="opacity-60 font-normal">({count})</span>
