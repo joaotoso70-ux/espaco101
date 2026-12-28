@@ -406,19 +406,36 @@
         return { total: list.reduce((acc, c) => acc + (Number(c.price) || 0), 0), count: list.length, list, label: `01/${mesStr} a ${String(ultimoDia).padStart(2, '0')}/${mesStr}` };
       }, [appointments, isAdmin, currentUser]);
 
+      const normDateISO = (val) => {
+        if (!val) return '';
+        const s = String(val).trim();
+        if (s.includes('/')) {
+          const p = s.split('/');
+          if (p.length === 3) return `${p[2].slice(0, 4)}-${p[1].padStart(2, '0')}-${p[0].padStart(2, '0')}`;
+        }
+        return s.slice(0, 10);
+      };
+
+      const normAppStatus = (st) => {
+        const s = String(st || 'agendado').trim().toLowerCase();
+        if (s.startsWith('cancel')) return 'cancelado';
+        if (s.startsWith('confirm') || s.startsWith('atend') || s.startsWith('conclu')) return 'confirmado';
+        return 'agendado';
+      };
+
       const matchFiltrosClientes = (app) => {
         if (clientFltName.trim()) {
-          const termo = clientFltName.toLowerCase();
+          const termo = clientFltName.trim().toLowerCase();
           if (!String(app.client || '').toLowerCase().includes(termo) && !String(app.phone || '').includes(termo)) return false;
         }
-        if (clientFltDate && app.date !== clientFltDate) return false;
+        if (clientFltDate && normDateISO(app.date) !== normDateISO(clientFltDate)) return false;
         return true;
       };
 
-      const normAppStatus = (st) => String(st || 'agendado').trim().toLowerCase();
-      const futureAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'agendado' && (selectedClientPro === 'Todos' || a.pro === selectedClientPro) && matchFiltrosClientes(a)).sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time))), [appointments, selectedClientPro, clientFltName, clientFltDate]);
-      const pastAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'confirmado' && (selectedHistPro === 'Todos' || a.pro === selectedHistPro) && matchFiltrosClientes(a)).sort((a, b) => b.date.localeCompare(a.date) || (timeToMinutes(b.time) - timeToMinutes(a.time))), [appointments, selectedHistPro, clientFltName, clientFltDate]);
-      const canceledAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'cancelado' && (selectedCancelPro === 'Todos' || a.pro === selectedCancelPro) && matchFiltrosClientes(a)).sort((a, b) => b.date.localeCompare(a.date) || (timeToMinutes(b.time) - timeToMinutes(a.time))), [appointments, selectedCancelPro, clientFltName, clientFltDate]);
+      const sortAscByDate = (a, b) => normDateISO(a.date).localeCompare(normDateISO(b.date)) || (timeToMinutes(a.time) - timeToMinutes(b.time));
+      const futureAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'agendado' && (selectedClientPro === 'Todos' || a.pro === selectedClientPro) && matchFiltrosClientes(a)).sort(sortAscByDate), [appointments, selectedClientPro, clientFltName, clientFltDate]);
+      const pastAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'confirmado' && (selectedHistPro === 'Todos' || a.pro === selectedHistPro) && matchFiltrosClientes(a)).sort(sortAscByDate), [appointments, selectedHistPro, clientFltName, clientFltDate]);
+      const canceledAppointments = useMemo(() => appointments.filter(a => normAppStatus(a.status) === 'cancelado' && (selectedCancelPro === 'Todos' || a.pro === selectedCancelPro) && matchFiltrosClientes(a)).sort(sortAscByDate), [appointments, selectedCancelPro, clientFltName, clientFltDate]);
 
       const isDateInPeriod = (dateStr) => {
         if (!dateStr) return false;
@@ -879,9 +896,9 @@
           else setSelectedCancelPro(val);
         };
 
-        const totalAgendadas = appointments.filter(a => normAppStatus(a.status) === 'agendado').length;
-        const totalAtendidas = appointments.filter(a => normAppStatus(a.status) === 'confirmado').length;
-        const totalCanceladas = appointments.filter(a => normAppStatus(a.status) === 'cancelado').length;
+        const totalAgendadas = appointments.filter(a => normAppStatus(a.status) === 'agendado' && matchFiltrosClientes(a)).length;
+        const totalAtendidas = appointments.filter(a => normAppStatus(a.status) === 'confirmado' && matchFiltrosClientes(a)).length;
+        const totalCanceladas = appointments.filter(a => normAppStatus(a.status) === 'cancelado' && matchFiltrosClientes(a)).length;
 
         return (
           <div className="w-full px-4 py-6 md:px-8">
@@ -923,7 +940,7 @@
             <div className="flex gap-1.5 overflow-x-auto pb-2.5 [scrollbar-width:none]">
               <button type="button" onClick={() => setActiveSubPro('Todos')} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${activeSubPro === 'Todos' ? 'border-[#9d6269] bg-[#faf0ed] text-[#6f424a]' : 'border-stone-200 bg-white/70 hover:bg-white text-stone-600'}`}>★ Todos</button>
               {users.map(u => {
-                const count = clientSubTab === 'agendadas' ? appointments.filter(a => normAppStatus(a.status) === 'agendado' && a.pro === u.name).length : clientSubTab === 'atendidos' ? appointments.filter(a => normAppStatus(a.status) === 'confirmado' && a.pro === u.name).length : appointments.filter(a => normAppStatus(a.status) === 'cancelado' && a.pro === u.name).length;
+                const count = clientSubTab === 'agendadas' ? appointments.filter(a => normAppStatus(a.status) === 'agendado' && a.pro === u.name && matchFiltrosClientes(a)).length : clientSubTab === 'atendidos' ? appointments.filter(a => normAppStatus(a.status) === 'confirmado' && a.pro === u.name && matchFiltrosClientes(a)).length : appointments.filter(a => normAppStatus(a.status) === 'cancelado' && a.pro === u.name && matchFiltrosClientes(a)).length;
                 return (
                   <button key={u.name} type="button" onClick={() => setActiveSubPro(u.name)} className={`flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold transition ${activeSubPro === u.name ? 'border-[#9d6269] bg-[#faf0ed] text-[#6f424a]' : 'border-stone-200 bg-white/70 hover:bg-white text-stone-600'}`}>
                     {u.name} <span className="opacity-60 font-normal">({count})</span>
@@ -944,8 +961,8 @@
 
             {clientSubTab === 'agendadas' ? (
               <div className="overflow-hidden rounded-3xl border border-stone-200/70 bg-white shadow-sm divide-y divide-stone-100">
-                {futureAppointments.map(item => (
-                  <div key={`${item.date}-${item.time}-${item.client}`} onClick={() => onSelectAppointment(appointments.indexOf(item))} className="flex items-start justify-between p-4 hover:bg-stone-50 cursor-pointer transition gap-3">
+                {futureAppointments.map((item, idx) => (
+                  <div key={`ag-${item.row || idx}-${item.date}-${item.time}`} onClick={() => onSelectAppointment(appointments.indexOf(item))} className="flex items-start justify-between p-4 hover:bg-stone-50 cursor-pointer transition gap-3">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <span className="grid w-10 h-10 shrink-0 place-items-center rounded-2xl bg-rose-100 text-xs font-bold text-rose-700 mt-0.5">{String(item.client).slice(0, 2).toUpperCase()}</span>
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -962,8 +979,8 @@
               </div>
             ) : clientSubTab === 'atendidos' ? (
               <div className="overflow-hidden rounded-3xl border border-stone-200/70 bg-white shadow-sm divide-y divide-stone-100">
-                {pastAppointments.map(item => (
-                  <div key={`${item.date}-${item.time}-${item.client}`} onClick={() => onSelectAppointment(appointments.indexOf(item))} className="flex items-start justify-between p-4 hover:bg-stone-50 cursor-pointer transition gap-3">
+                {pastAppointments.map((item, idx) => (
+                  <div key={`at-${item.row || idx}-${item.date}-${item.time}`} onClick={() => onSelectAppointment(appointments.indexOf(item))} className="flex items-start justify-between p-4 hover:bg-stone-50 cursor-pointer transition gap-3">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <span className="grid w-10 h-10 shrink-0 place-items-center rounded-2xl bg-stone-100 text-xs font-bold text-stone-700 mt-0.5">{String(item.client).slice(0, 2).toUpperCase()}</span>
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -980,8 +997,8 @@
               </div>
             ) : (
               <div className="overflow-hidden rounded-3xl border border-stone-200/70 bg-white shadow-sm divide-y divide-stone-100">
-                {canceledAppointments.map(item => (
-                  <div key={`${item.date}-${item.time}-${item.client}`} onClick={() => onSelectAppointment(appointments.indexOf(item))} className="flex items-start justify-between p-4 hover:bg-stone-50 cursor-pointer transition gap-3">
+                {canceledAppointments.map((item, idx) => (
+                  <div key={`ca-${item.row || idx}-${item.date}-${item.time}`} onClick={() => onSelectAppointment(appointments.indexOf(item))} className="flex items-start justify-between p-4 hover:bg-stone-50 cursor-pointer transition gap-3">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <span className="grid w-10 h-10 shrink-0 place-items-center rounded-2xl bg-red-50 text-xs font-bold text-red-600 mt-0.5">{String(item.client).slice(0, 2).toUpperCase()}</span>
                       <div className="min-w-0 flex-1 space-y-0.5">
