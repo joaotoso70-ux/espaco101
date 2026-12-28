@@ -2137,9 +2137,14 @@
       const toggleAppointmentStatus = async (index) => {
         const item = appointments[index]; if (!item) return;
         const novoStatus = item.status === 'confirmado' ? 'agendado' : (item.status === 'cancelado' ? 'agendado' : 'confirmado');
-        await callAPI('atualizarStatusAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, novoStatus });
-        const updated = [...appointments]; updated[index] = { ...item, status: novoStatus }; setAppointments(updated);
-        setToast(novoStatus === 'confirmado' ? 'Atendimento confirmado!' : (item.status === 'cancelado' ? 'Horário reativado!' : 'Status revertido.'));
+        const res = await callAPI('atualizarStatusAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, novoStatus, row: item.row });
+        if (res && res.sucesso) {
+          const updated = [...appointments]; updated[index] = { ...item, status: novoStatus }; setAppointments(updated);
+          setToast(novoStatus === 'confirmado' ? 'Atendimento confirmado!' : (item.status === 'cancelado' ? 'Horário reativado!' : 'Status revertido.'));
+        } else {
+          setToast('⚠️ Não foi possível atualizar o status na planilha.');
+          carregarDadosDaPlanilha();
+        }
       };
 
       const updateAppointmentPayment = async (index, novoPagamento) => {
@@ -2147,22 +2152,34 @@
         const updated = [...appointments];
         updated[index] = { ...item, payment: novoPagamento };
         setAppointments(updated);
-        const res = await callAPI('atualizarPagamentoAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, novoPagamento });
-        setToast(res && res.sucesso ? `Pagamento atualizado: ${novoPagamento}` : '⚠️ Erro ao salvar pagamento.');
+        const res = await callAPI('atualizarPagamentoAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, novoPagamento, row: item.row });
+        if (res && res.sucesso) setToast(`Pagamento atualizado: ${novoPagamento}`);
+        else { setToast('⚠️ Erro ao salvar pagamento.'); carregarDadosDaPlanilha(); }
       };
 
       const cancelAppointment = async (indexToCancel) => {
         const item = appointments[indexToCancel]; if (!item || !window.confirm(`Tem certeza que deseja cancelar o horário de ${item.client} às ${formatTime(item.time)}?`)) return;
         setDetail(null); setAppointments(prev => prev.map((it, i) => i === indexToCancel ? { ...it, status: 'cancelado' } : it)); setToast('Cancelando horário...');
-        const res = await callAPI('atualizarStatusAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, novoStatus: 'cancelado' });
-        setToast(res && res.sucesso ? 'Horário movido para Clientes Canceladas!' : '⚠️ ' + (res?.erro || 'Erro ao cancelar.'));
+        const res = await callAPI('atualizarStatusAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, novoStatus: 'cancelado', row: item.row });
+        if (res && res.sucesso) {
+          setToast('Horário movido para Clientes Canceladas!');
+        } else {
+          setToast('⚠️ ' + (res?.erro || 'Erro ao cancelar na planilha.'));
+          carregarDadosDaPlanilha();
+        }
       };
 
       const deleteAppointmentPermanently = async (indexToDelete) => {
         const item = appointments[indexToDelete]; if (!item || !window.confirm(`Deseja excluir permanentemente o registro cancelado de ${item.client}?`)) return;
         setDetail(null); setAppointments(prev => prev.filter((_, i) => i !== indexToDelete)); setToast('Removendo da planilha...');
-        const res = await callAPI('cancelarAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro });
-        setToast(res && res.sucesso ? 'Registro excluído permanentemente!' : '⚠️ ' + (res?.erro || 'Erro ao excluir.'));
+        const res = await callAPI('cancelarAgendamento', { data: item.date, hora: item.time, cliente: item.client, pro: item.pro, row: item.row });
+        if (res && res.sucesso) {
+          if (res.agendamentos) setAppointments(res.agendamentos);
+          setToast('Registro excluído permanentemente!');
+        } else {
+          setToast('⚠️ ' + (res?.erro || 'Erro ao excluir da planilha.'));
+          carregarDadosDaPlanilha();
+        }
       };
 
       const changeWeek = (offset) => {
