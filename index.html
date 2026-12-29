@@ -241,7 +241,7 @@
       return str.slice(0, 5);
     }
 
-    const timeToMinutes = (tStr) => { if (!tStr) return 0; const [h, m] = formatTime(tStr).split(':').map(Number); return h * 60 + m; };
+    const timeToMinutes = (tStr) => { if (!tStr) return 0; const [h, m] = formatTime(tStr).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
     const parseMinutes = (timeStr) => {
       if (!timeStr) return 60;
       const s = String(timeStr).trim().toLowerCase().replace(',', '.');
@@ -354,13 +354,13 @@
       const openSummaryPopup = (key) => { setPopupDate(todayStr); setSummaryPopup(key); };
 
       const todayAppointmentsList = useMemo(() => {
-        return appointments.filter(a => a.date === todayStr && a.status !== 'cancelado').sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
+        return appointments.filter(a => a.date === todayStr && !String(a.status || '').trim().toLowerCase().startsWith('cancel')).sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
       }, [appointments, todayStr]);
 
       const todayRevenueAppointments = useMemo(() => todayAppointmentsList.filter(a => isAdmin || a.pro === currentUser), [todayAppointmentsList, isAdmin, currentUser]);
 
       const popupAppointmentsList = useMemo(() => {
-        return appointments.filter(a => a.date === popupDate && a.status !== 'cancelado').sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
+        return appointments.filter(a => a.date === popupDate && !String(a.status || '').trim().toLowerCase().startsWith('cancel')).sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
       }, [appointments, popupDate]);
 
       const popupRevenueAppointments = useMemo(() => popupAppointmentsList.filter(a => isAdmin || a.pro === currentUser), [popupAppointmentsList, isAdmin, currentUser]);
@@ -376,7 +376,7 @@
 
         const list = appointments
           .filter(app => {
-            if (!app.date || app.status === 'cancelado') return false;
+            if (!app.date || String(app.status || '').trim().toLowerCase().startsWith('cancel')) return false;
             if (!isAdmin && app.pro !== currentUser) return false;
             const [ano, mes, dia] = app.date.split('-').map(Number);
             const d = new Date(ano, mes - 1, dia);
@@ -396,7 +396,7 @@
 
         const list = appointments
           .filter(app => {
-            if (!app.date || app.status === 'cancelado') return false;
+            if (!app.date || String(app.status || '').trim().toLowerCase().startsWith('cancel')) return false;
             if (!isAdmin && app.pro !== currentUser) return false;
             const [ano, mes] = app.date.split('-').map(Number);
             return ano === anoAtual && (mes - 1) === mesAtual;
@@ -458,7 +458,7 @@
 
       const filteredAppointments = useMemo(() => {
         return appointments.filter(app => {
-          if (!app.date || app.status === 'cancelado') return false;
+          if (!app.date || String(app.status || '').trim().toLowerCase().startsWith('cancel')) return false;
           if (effectivePro !== 'Todos' && app.pro !== effectivePro) return false;
           return isDateInPeriod(app.date);
         });
@@ -1141,7 +1141,7 @@
 
         const weekItems = appointments
           .map((item, idx) => ({ ...item, _idx: idx, payment: normalizePayment(item.payment) }))
-          .filter(a => a.date && a.status !== 'cancelado' && a.date >= weekStartISO && a.date <= weekEndISO)
+          .filter(a => a.date && !String(a.status || '').trim().toLowerCase().startsWith('cancel') && a.date >= weekStartISO && a.date <= weekEndISO)
           .filter(a => comandaProFilter === 'Todos' || a.pro === comandaProFilter)
           .filter(a => !comandaSearch.trim() || String(a.client || '').toLowerCase().includes(comandaSearch.trim().toLowerCase()))
           .sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time)));
@@ -1499,7 +1499,7 @@
 
               const pdfItems = appointments
                 .map((item, idx) => ({ ...item, _idx: idx, payment: normalizePayment(item.payment) }))
-                .filter(a => a.date && a.status !== 'cancelado' && a.date >= pdfStartDate && a.date <= pdfEndDate)
+                .filter(a => a.date && !String(a.status || '').trim().toLowerCase().startsWith('cancel') && a.date >= pdfStartDate && a.date <= pdfEndDate)
                 .filter(a => comandaProFilter === 'Todos' || a.pro === comandaProFilter)
                 .filter(a => !comandaSearch.trim() || String(a.client || '').toLowerCase().includes(comandaSearch.trim().toLowerCase()))
                 .sort((a, b) => a.date.localeCompare(b.date) || (timeToMinutes(a.time) - timeToMinutes(b.time)));
@@ -1909,7 +1909,7 @@
 
         if (dados && dados.usuarios && dados.usuarios.length > 0) {
           setUsers(dados.usuarios);
-          if (dados.servicos) { setServices(dados.servicos); if (dados.servicos.length > 0 && !service) { setService(dados.servicos[0].name); setSelectedServices(prev => prev.length ? prev : [dados.servicos[0].name]); } }
+          if (dados.servicos) { setServices(dados.servicos); }
           if (dados.agendamentos) setAppointments(dados.agendamentos);
           if (dados.clientes) setClientsList(dados.clientes);
           if (dados.bloqueios) setBlockedDays(dados.bloqueios);
@@ -2138,13 +2138,16 @@
           if (appDate === hojeISO && timeToMinutes(cleanStart) < (new Date().getHours() * 60 + new Date().getMinutes())) return setToast('⚠️ Não é permitido agendar para um horário que já passou.');
         }
 
-        const chosenServices = selectedServices.length > 0 ? selectedServices : (service ? [service] : (services[0] ? [services[0].name] : []));
+        const chosenServices = selectedServices;
         if (chosenServices.length === 0) return setToast('⚠️ Selecione pelo menos um serviço.');
         const actualService = chosenServices.join(' + ');
-        const precoServico = chosenServices.reduce((acc, sName) => {
+        let precoServico = chosenServices.reduce((acc, sName) => {
           const obj = services.find(s => s.name === sName);
           return acc + (obj ? Number(obj.price) : 0);
         }, 0);
+        if (isEditing && precoServico === 0 && appointments[editingAppIndex]?.service === actualService) {
+          precoServico = Number(appointments[editingAppIndex]?.price) || 0;
+        }
         const duracaoTotal = chosenServices.reduce((acc, sName) => {
           const obj = services.find(s => s.name === sName);
           return acc + (obj ? parseMinutes(obj.time) : 60);
@@ -2159,8 +2162,16 @@
           if (newStart < timeToMinutes(bl.endTime) && newEnd > timeToMinutes(bl.startTime)) return setToast(`🔒 Horário bloqueado (${bl.startTime} às ${bl.endTime} - ${bl.reason}).`);
         }
 
-        if (appointments.find((item, idx) => (!isEditing || idx !== editingAppIndex) && item.date === appDate && item.pro === professional && item.status !== 'cancelado' && newStart < timeToMinutes(item.end) && newEnd > timeToMinutes(item.time))) {
-          return setToast(`⚠️ ${professional} já possui cliente neste horário!`);
+        const conflito = appointments.find((item, idx) => {
+          if (isEditing && idx === editingAppIndex) return false;
+          const st = String(item.status || '').trim().toLowerCase();
+          if (st.startsWith('cancel')) return false;
+          if (!item.date || !item.time) return false;
+          const samePro = String(item.pro || '').trim().toLowerCase() === String(professional || '').trim().toLowerCase();
+          return item.date === appDate && samePro && formatTime(item.time) === cleanStart;
+        });
+        if (conflito) {
+          return setToast(`⚠️ ${professional} já possui ${conflito.client || 'cliente'} às ${cleanStart}!`);
         }
 
         setIsSaving(true);
@@ -2175,7 +2186,7 @@
           if (isEditing) { setAppointments(prev => prev.map((it, idx) => idx === editingAppIndex ? itemSalvo : it)); setToast('Agendamento atualizado com sucesso!'); }
           else { setAppointments(prev => [...prev, itemSalvo]); setToast('Horário agendado com sucesso!'); if (isAdmin) setWppConfirmModal(itemSalvo); }
           if (res.clientes) setClientsList(res.clientes);
-          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices(services[0] ? [services[0].name] : []); setServiceSearch(''); setShowClientSuggestions(false);
+          setEditingAppIndex(null); setModal(false); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices([]); setService(''); setServiceSearch(''); setShowClientSuggestions(false);
         } else setToast('⚠️ ' + (res?.erro || 'Erro ao gravar na planilha.'));
       };
 
@@ -2271,7 +2282,7 @@
       }, [appDate, tab, calendarFocusTick]);
 
       const weekDays = useMemo(() => getWeekDays(appDate), [appDate]);
-      const professionalAppointments = appointments.map((item, index) => ({ item, index })).filter(({ item }) => item.status !== 'cancelado' && (agendaProfessional === 'Todos' || item.pro === agendaProfessional) && item.date === appDate).sort((a, b) => timeToMinutes(a.item.time) - timeToMinutes(b.item.time));
+      const professionalAppointments = appointments.map((item, index) => ({ item, index })).filter(({ item }) => !String(item.status || '').trim().toLowerCase().startsWith('cancel') && (agendaProfessional === 'Todos' || item.pro === agendaProfessional) && item.date === appDate).sort((a, b) => timeToMinutes(a.item.time) - timeToMinutes(b.item.time));
 
       const menuItems = isAdmin
         ? [['Início', 'home'], ['Agenda', 'calendar'], ['Cadastro de Clientes', 'userPlus'], ['Clientes', 'users'], ['Comandas', 'receipt'], ['Financeiro', 'wallet'], ['Mensagem WhatsApp', 'whatsapp'], ['Notificações', 'bell'], ['Profissionais', 'badge'], ['Serviços', 'sparkles']]
@@ -2377,7 +2388,7 @@
                     <section className="mb-4 bg-white/70 border border-stone-200/40 rounded-3xl p-2.5">
                       <div className="flex gap-1.5 overflow-x-auto pb-2 scroll-smooth">
                         {weekDays.map(day => {
-                          const tem = appointments.some(a => a.date === day.fullDate && (agendaProfessional === 'Todos' || a.pro === agendaProfessional) && a.status !== 'cancelado');
+                          const tem = appointments.some(a => a.date === day.fullDate && (agendaProfessional === 'Todos' || a.pro === agendaProfessional) && !String(a.status || '').trim().toLowerCase().startsWith('cancel'));
                           return (
                             <button key={day.fullDate} id={day.active ? 'agenda-day-active' : undefined} type="button" onClick={() => setAppDate(day.fullDate)} className={`flex flex-col items-center justify-center rounded-2xl py-2.5 min-w-[54px] shrink-0 transition relative ${day.active ? 'bg-[#6f424a] text-white shadow-lg shadow-rose-950/15' : 'hover:bg-rose-50/50 text-stone-600'}`}>
                               <span className={`text-[8.5px] font-bold tracking-wider uppercase ${day.active ? 'text-white/70' : 'text-stone-400'}`}>{day.week}</span>
@@ -2479,7 +2490,7 @@
             </main>
 
             {(tab === 'Início' || tab === 'Agenda' || (tab === 'Clientes' && isAdmin)) && (
-              <button type="button" onClick={() => { setEditingAppIndex(null); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setShowClientSuggestions(false); if (appDate < getTodayISO()) setAppDate(getTodayISO()); setModal(true); }} aria-label="Novo horário" className="fixed bottom-20 right-8 lg:bottom-12 lg:right-14 z-30 grid w-14 h-14 place-items-center rounded-full bg-[#6f424a] text-white shadow-2xl border border-white/20 active:scale-95 hover:bg-[#5b363d] transition-all"><Icon name="plus" size={24} /></button>
+              <button type="button" onClick={() => { setEditingAppIndex(null); setClient(''); setClientPhone(''); setNotes(''); setPayment('Pendente'); setSelectedServices([]); setService(''); setServiceSearch(''); setShowClientSuggestions(false); if (agendaProfessional !== 'Todos') setProfessional(agendaProfessional); if (appDate < getTodayISO()) setAppDate(getTodayISO()); setModal(true); }} aria-label="Novo horário" className="fixed bottom-20 right-8 lg:bottom-12 lg:right-14 z-30 grid w-14 h-14 place-items-center rounded-full bg-[#6f424a] text-white shadow-2xl border border-white/20 active:scale-95 hover:bg-[#5b363d] transition-all"><Icon name="plus" size={24} /></button>
             )}
           </div>
 
